@@ -67,6 +67,19 @@ Mapping at the API edge (in `Cotejo.Api` only, one shared extension, e.g. `resul
 
 Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: own `Result` / `Result<T>` / `Error` types in `Cotejo.Domain`.
 
+## Implementation notes
+
+Added by task CU-wdx6zfcya5 (does not change the decision above).
+
+- Namespace `Cotejo.Domain.Results`, folder `src/Cotejo.Domain/Results/`.
+- Reading `Result<T>.Value` on a failure throws `InvalidOperationException` (runtime guard,
+  documented in XML docs). It signals a programming error, not control flow.
+- Reading `Error` on a success also throws `InvalidOperationException`, so `Error` stays
+  non-nullable. Creating a failure with a null error throws `ArgumentNullException`.
+- `Result<T>` derives from `Result`, so a typed result can be passed where a `Result` is expected.
+- Not added yet: per-field validation details, `Match`/`Map` helpers. Add them with tests when a
+  caller needs them.
+
 ## Alternatives considered
 
 - **NuGet "OperationResult"**: identity not confirmed (see Open questions); cannot be assessed
