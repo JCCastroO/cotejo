@@ -1,6 +1,7 @@
 # 0004. Project reference graph follows the configured dependency rule
 
-- Status: Proposed
+- Status: Accepted
+- Accepted on: 2026-12-03 by João Carlos de Castro Oliveira
 - Date: 2026-12-03
 - Note: numbers 0001 (mediator), 0002 (Result<T>) and 0003 (assertion library) are reserved for the ADRs produced by task T2.
 

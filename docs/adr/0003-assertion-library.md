@@ -1,9 +1,9 @@
 # 0003. Assertion library for tests
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
-- Deciders: pending (human approval required)
-- Accepted on: `<date>` by `<decider>` (fill in when a human approves; then change Status to Accepted)
+- Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-03 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -26,7 +26,7 @@ production assemblies.
 
 ## Decision
 
-**Recommendation (pending human approval): AwesomeAssertions (Apache-2.0).**
+**Decision (accepted): AwesomeAssertions (Apache-2.0).**
 
 Reasons:
 
@@ -41,7 +41,7 @@ the chosen library for consistency.
 Exact package ID and version to pin are **to verify** on nuget.org by the installing task and
 recorded here when Accepted.
 
-Accepted on: `<date>` by `<decider>` — option chosen: `<option>`.
+Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: AwesomeAssertions (Apache-2.0).
 
 ## Alternatives considered
 

@@ -1,9 +1,9 @@
 # 0001. Mediator library for request dispatch, pipeline behaviours and notifications
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
-- Deciders: pending (human approval required)
-- Accepted on: `<date>` by `<decider>` (fill in when a human approves; then change Status to Accepted)
+- Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-03 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -39,7 +39,7 @@ Requirements the chosen option must meet:
 
 ## Decision
 
-**Recommendation (pending human approval): use the source-generated `Mediator` library (MIT).**
+**Decision (accepted): use the source-generated `Mediator` library (MIT).**
 
 Reasons:
 
@@ -64,7 +64,7 @@ Not recommended:
 The exact package IDs and version to pin (e.g. abstractions + source generator packages) are
 **to verify** on nuget.org by the human/installing task, and recorded here when Accepted.
 
-Accepted on: `<date>` by `<decider>` — option chosen: `<option>`.
+Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: source-generated `Mediator` library (MIT).
 
 ## Alternatives considered
 
