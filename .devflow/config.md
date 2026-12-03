@@ -1,0 +1,79 @@
+# devflow config
+
+## Project
+
+- Name: `Cotejo`
+- Description: `Conciliator of signatures and payments` | `Three systems tell the story of the same money and no equal account. The match receives the three versions, recalculates each step from the contract and returns the difference in reais, with a name and owner.`
+- Default branch: `main`
+
+## Task manager
+
+- Tool: `clickup`
+- Location: `https://app.clickup.com/9013462955/v/li/1000460000026690`
+- Status mapping:
+  - Backlog: Backlog
+  - Ready: Ready
+  - In Progress: In Progress
+  - In Review: In Review
+  - Done: Done
+- Task text language: `English`
+
+## Product
+
+- Users / audience: `Financial Systems`
+- Max task size: `one PR, under one day of work`
+- Extra definition of done: `none`
+
+## Stack
+
+- Language: `C# 14` / `.NET 10`
+- Frameworks: `ASP.NET Core`, `EF Core`
+- Data / messaging: `PostgreSQL`, `Redis`, `RabbitMQ`
+- Test framework: `xUnit`
+- Build: `dotnet build`
+- Test: `dotnet test`
+- Lint/format: `none`
+
+## Architecture
+
+- Style: `Clean Architecture`
+- Layout:
+  - On root we have:
+    - `src/` where we add all source projects.
+    - `test/` where we add all test projects.
+  - On solution we have:
+    - `Presentation/` where we add `Api` .NET WebApi project, `AppHost` .NET Aspire project and `ServiceDefaults` .NET Library project.
+    - `Application/` where we add `Application` .NET Library project.
+    - `Domain/` where we add `Domain` .NET Library project.
+    - `Infrastructure/` where we add `Data` .NET Library project for database, `Cache` .NET Library project for redis cache and `Transport` .NET Library project for the message broker.
+    - `Tests/` where we add all test projects on solution.
+  - The .NET projects will be Clean Architecture layers and will has the correspondent behavior and responsibility.
+- Dependency rule: `Api` depends on `Data`, `Cache` and `Application` to configure all as Dependency Injection and `Application` depends on `Domain`.
+- Patterns to use: `Mediator` | `Repository` per aggregate | `Result<T>` | `Outbox`
+- Patterns to avoid: `none`
+- ADR folder: docs/adr
+
+## Conventions
+
+- Naming: `none`
+- Error handling: `Result<T>` inside, `ProblemDetails` at the API edge
+- Logging / observability: `Structured Logs`, `OpenTelemetry`
+- API style: `/api/v1/` prefix
+
+## Agent notes
+
+### product-owner
+
+- `none`
+
+### architect
+
+- `none`
+
+### developer
+
+- `none`
+
+### qa-reviewer
+
+- `none`

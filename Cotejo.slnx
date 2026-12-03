@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/Application/">
+    <Project Path="src/Cotejo.Application/Cotejo.Application.csproj" />
+  </Folder>
+  <Folder Name="/Domain/">
+    <Project Path="src/Cotejo.Domain/Cotejo.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Infrastructure/">
+    <Project Path="src/Cotejo.Cache/Cotejo.Cache.csproj" />
+    <Project Path="src/Cotejo.Data/Cotejo.Data.csproj" />
+    <Project Path="src/Cotejo.Transport/Cotejo.Transport.csproj" />
+  </Folder>
+  <Folder Name="/Presentation/">
+    <Project Path="src/Cotejo.Api/Cotejo.Api.csproj" />
+    <Project Path="src/Cotejo.AppHost/Cotejo.AppHost.csproj" />
+    <Project Path="src/Cotejo.ServiceDefaults/Cotejo.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="test/Cotejo.Api.IntegrationTests/Cotejo.Api.IntegrationTests.csproj" />
+    <Project Path="test/Cotejo.Application.UnitTests/Cotejo.Application.UnitTests.csproj" />
+    <Project Path="test/Cotejo.cache.IntegrationTests/Cotejo.Cache.IntegrationTests.csproj" />
+    <Project Path="test/Cotejo.Data.IntegrationTests/Cotejo.Data.IntegrationTests.csproj" />
+    <Project Path="test/Cotejo.Domain.UnitTests/Cotejo.Domain.UnitTests.csproj" />
+    <Project Path="test/Cotejo.Transport.IntegrationTests/Cotejo.Transport.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
