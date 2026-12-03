@@ -1,9 +1,9 @@
 # 0002. Result type for expected failures and mapping to ProblemDetails
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
-- Deciders: pending (human approval required)
-- Accepted on: `<date>` by `<decider>` (fill in when a human approves; then change Status to Accepted)
+- Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-03 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -36,7 +36,7 @@ Requirements:
 
 ## Decision
 
-**Recommendation (pending human approval): write our own `Result` / `Result<T>` / `Error` types
+**Decision (accepted): write our own `Result` / `Result<T>` / `Error` types
 in `Cotejo.Domain`.**
 
 Sketch (final shape decided in the implementing task):
@@ -65,7 +65,7 @@ Mapping at the API edge (in `Cotejo.Api` only, one shared extension, e.g. `resul
 `Error.Code` goes into a ProblemDetails extension (e.g. `code`), `Error.Message` into `detail`
 (except `Unexpected`), and the trace id into `traceId`.
 
-Accepted on: `<date>` by `<decider>` — option chosen: `<option>`.
+Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: own `Result` / `Result<T>` / `Error` types in `Cotejo.Domain`.
 
 ## Alternatives considered
 

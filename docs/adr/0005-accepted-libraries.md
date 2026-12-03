@@ -1,9 +1,9 @@
 # 0005. Accepted libraries: FluentValidation, NSubstitute, Testcontainers
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
-- Deciders: pending (human approval required)
-- Accepted on: `<date>` by `<decider>` (fill in when a human approves; then change Status to Accepted)
+- Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-03 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -27,7 +27,7 @@ Each new dependency must have its licence and allowed layer written down before 
 
 ## Decision
 
-**Recommendation (pending human approval): accept all three, restricted as follows.**
+**Decision (accepted): accept all three, restricted as follows.**
 
 1. **FluentValidation (Apache-2.0)**: referenced only by `Cotejo.Application`. Validators sit next
    to the request they validate. A validation pipeline behaviour (ADR-0001) runs them and turns
@@ -43,7 +43,7 @@ Each new dependency must have its licence and allowed layer written down before 
 Exact package IDs and versions to pin are **to verify** on nuget.org by the installing tasks and
 recorded here when Accepted.
 
-Accepted on: `<date>` by `<decider>`.
+Accepted on: 2026-12-03 by João Carlos de Castro Oliveira.
 
 ## Alternatives considered
 
