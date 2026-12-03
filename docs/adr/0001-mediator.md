@@ -66,6 +66,33 @@ The exact package IDs and version to pin (e.g. abstractions + source generator p
 
 Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: source-generated `Mediator` library (MIT).
 
+## Implementation notes
+
+Added by task CU-wdx6zfcya6 (does not change the decision above).
+
+- Packages, checked on nuget.org on 2026-12-03 (latest stable; only 3.1.0 previews/rc are newer):
+  - `Mediator.Abstractions` 3.0.2 (published 2026-03-22), MIT. Targets `net8.0` and
+    `netstandard2.0`, so it runs on `net10.0`; depends on
+    `Microsoft.Extensions.DependencyInjection.Abstractions` >= 8.0.0.
+  - `Mediator.SourceGenerator` 3.0.2, MIT, a development dependency (analyzer). Referenced with
+    `PrivateAssets="all"` so the generator runs only in `Cotejo.Application` and does not flow
+    to `Cotejo.Api` or test projects.
+  - Versions pinned in `Directory.Packages.props`; both packages referenced only by
+    `Cotejo.Application`.
+- net10 support confirmed by building and testing the solution on `net10.0`.
+- `AddApplication()` (class `Cotejo.Application.DependencyInjection`) calls the generated
+  `AddMediator(options => ...)` with:
+  - `ServiceLifetime = Scoped` (v3 default is `Singleton`), so handlers and behaviours can depend
+    on scoped services such as a DbContext.
+  - `Assemblies = [typeof(DependencyInjection)]`, so only the Application assembly is scanned (v3
+    default scans every referenced assembly).
+  - The v3 options are read by the source generator at compile time; they must stay simple
+    literal assignments inside the lambda.
+- The generated code registers `Mediator.IMediator`, `ISender` and `IPublisher` (namespace
+  `Mediator`, the default) and `ForeachAwaitPublisher` as the notification publisher.
+- No pipeline behaviours or handlers yet; v3 registers behaviours via `options.PipelineBehaviors`
+  (follow-up tasks).
+
 ## Alternatives considered
 
 - **MediatR 13+ (commercial)**: best-known API, maintained; rejected in the recommendation because
