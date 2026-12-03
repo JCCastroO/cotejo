@@ -11,10 +11,22 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" />
+    <PackageReference Include="Aspire.Hosting.Redis" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Cotejo.Api\Cotejo.Api.csproj" />
+    <!--
+      Aspire 17 drops the Aspire.AppHost.Sdk defaults, so the project-resource metadata is explicit:
+      it generates Projects.Cotejo_Api for AddProject<T> without making the Api a code dependency.
+    -->
+    <ProjectReference Include="..\Cotejo.Api\Cotejo.Api.csproj"
+                      IsAspireProjectResource="true"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      ExcludeAssets="all"
+                      Private="false" />
   </ItemGroup>
 
 </Project>
