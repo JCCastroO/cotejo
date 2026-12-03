@@ -1,9 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cotejo.Application\Cotejo.Application.csproj" />
+    <ProjectReference Include="..\Cotejo.Cache\Cotejo.Cache.csproj" />
+    <ProjectReference Include="..\Cotejo.Data\Cotejo.Data.csproj" />
+    <ProjectReference Include="..\Cotejo.Domain\Cotejo.Domain.csproj" />
+    <ProjectReference Include="..\Cotejo.ServiceDefaults\Cotejo.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Cotejo.Transport\Cotejo.Transport.csproj" />
+  </ItemGroup>
 
 </Project>

@@ -13,4 +13,8 @@
     <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Cotejo.Api\Cotejo.Api.csproj" />
+  </ItemGroup>
+
 </Project>
