@@ -158,3 +158,26 @@ Added by task #13 (does not change the decision above).
 - `RabbitMqFixture` (collection fixture `RabbitMqCollection`) starts one container for the
   Transport integration tests through a third copy of `DockerGuard` (same reason as task #12), with
   the same `DockerNotAvailableException` / `ContainerStartupTimeoutException` behaviour.
+
+Added by task #10 (does not change the decision above).
+
+- Aspire client integrations, checked on nuget.org on 2026-12-04, all on the 17.0.1 line used by the
+  AppHost hosting packages; each is MIT and targets `net10.0` (and `net11.0`). Pinned in
+  `Directory.Packages.props` and referenced only by the infrastructure project that owns it
+  (ADR-0004 rule 3):
+  - `Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` 17.0.1 -> `Cotejo.Data`. On `net10.0` it brings
+    `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4, `Npgsql.DependencyInjection` 10.0.4 and
+    `Npgsql.OpenTelemetry` 10.0.4 (same 10.x line as the `Npgsql` test pin).
+  - `Aspire.StackExchange.Redis` 17.0.1 -> `Cotejo.Cache`; depends on `StackExchange.Redis` 2.13.17
+    (same as the test pin). `Aspire.StackExchange.Redis.DistributedCaching` is not used (not decided).
+  - `Aspire.RabbitMQ.Client` 17.0.1 -> `Cotejo.Transport`; depends on `RabbitMQ.Client` 7.2.2 (same
+    as the test pin).
+- `Microsoft.Extensions.Hosting` 10.0.15 (MIT, part of .NET), pinned centrally and referenced only by
+  the three `*.IntegrationTests` projects, so registration tests can build a host with
+  `Host.CreateEmptyApplicationBuilder` and in-memory `ConnectionStrings:<name>`.
+- `AddData`, `AddCache` and `AddTransport` (`IHostApplicationBuilder` extensions) use the AppHost
+  resource names `cotejo`, `cache` and `messaging` as connection names and keep each integration's
+  default health check, tracing and metrics. The Api calls them after `AddServiceDefaults()`.
+- `AddNpgsqlDbContext` enables DbContext pooling and a retrying execution strategy: explicit
+  transactions (Outbox) must run inside `Database.CreateExecutionStrategy()`, and `CotejoDbContext`
+  must keep a single `DbContextOptions<CotejoDbContext>` constructor without scoped services.
