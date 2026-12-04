@@ -1,8 +1,9 @@
 # 0008. Outbox, relay and integration-event dispatch
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 - Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-04 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -82,7 +83,7 @@ and row-level security.
 
 ## Decision
 
-**Proposed: PostgreSQL is the queue in v1. Integration events are dispatched by our own
+**Decision (accepted): PostgreSQL is the queue in v1. Integration events are dispatched by our own
 `IIntegrationEventHandler<T>` dispatcher, one DI scope per handler, fed by a `PostgresOutboxRelay`
 that claims rows with `FOR UPDATE SKIP LOCKED` and holds the claim transaction during dispatch.
 Delivery is at-least-once; consumers are idempotent.**
@@ -119,6 +120,11 @@ transaction, and the owner of the transaction (the dispatcher) commits once, tog
 idempotency row. Only when no transaction is open (e.g. a request from the Api) does the behaviour
 start and commit its own. Nested transactions and double commits are therefore impossible, and
 consumer handlers do not bypass the pipeline.
+
+Because a joined behaviour cannot roll back on its own, a consumer handler that receives a failed
+`Result` from a joined command must turn it into a handler failure. The dispatcher then rolls back the
+shared transaction, idempotency row included, and the message is redelivered; a failed command never
+commits partial changes or marks the message as processed.
 
 `Cotejo.Data` gains a `ProjectReference` to `Cotejo.Application`, which the ADR-0004 amendment
 already allows.
@@ -333,8 +339,8 @@ Not every domain event becomes an integration event; only those a module chooses
   runs all handlers in one scope (shared `DbContext` and transaction, so one handler's failure rolls
   back the others' work and the idempotency row cannot be per consumer); it runs every handler and
   throws an `AggregateException` at the end, so the caller learns only afterwards which handlers
-  failed, with no stable per-handler identity to record or retry them separately. A custom `INotificationPublisher` could create scopes, but handlers would still have no
-  stable identity. Rejected.
+  failed, with no stable per-handler identity to record or retry them separately. A custom
+  `INotificationPublisher` could create scopes, but not that identity. Rejected.
 - **Wolverine / MassTransit**: complete outbox, relay and consumer stack, but a new framework that
   would decide the design of Data, Transport and Api; would need its own library ADR. Rejected for v1.
 - **RabbitMQ (`Cotejo.Transport`) in v1**: more infrastructure (topology, consumer hosting, broker
@@ -385,16 +391,19 @@ Not every domain event becomes an integration event; only those a module chooses
 - Replacing PostgreSQL with a broker later touches the relay and adds a consumer host; handlers,
   names and the idempotency guard stay as they are.
 
-## Open questions (human to resolve before acceptance)
+## Open questions
 
-- Confirm the migration strategy of section 9 (Api migrates at startup through
+None. Resolved at acceptance (2026-12-04):
+
+- The migration strategy of section 9 is accepted (Api migrates at startup through
   `ApplyCotejoMigrationsAsync()` only in Development with `Database:MigrateOnStartup`; bundle or
   idempotent script elsewhere; design-time factory and `Microsoft.EntityFrameworkCore.Design` in
   `Cotejo.Data`).
-- Confirm that the transaction/Outbox pipeline behaviour joins an ambient transaction (section 1)
-  rather than consumer handlers bypassing the transactional pipeline.
-- Confirm that the idempotency guard is enforced by the dispatcher (database effects) rather than
-  left entirely to each handler.
+- The transaction/Outbox pipeline behaviour joins an ambient transaction (section 1); consumer
+  handlers do not bypass the transactional pipeline, and a failed `Result` from a joined command fails
+  the handler.
+- The idempotency guard is enforced by the dispatcher (database effects), not left entirely to each
+  handler.
 
 Deferred to follow-up tasks (not blocking acceptance):
 
