@@ -67,3 +67,26 @@ Rules:
   repositories, unit of work, cache and message publisher/outbox interfaces defined there) or only
   `Domain` (repository interfaces in Domain). Classic Clean Architecture points infrastructure at
   `Application`; the config is silent.
+
+  Settled by ADR-0006: see "Amendment (ADR-0006)" below.
+
+## Amendment (ADR-0006)
+
+- Accepted on: 2026-12-04 by João Carlos de Castro Oliveira
+- Source: `docs/adr/0006-modular-monolith-layout.md`
+
+1. **Open point settled**: ports (repositories, unit of work, integration-event publishing/outbox,
+   cache) are defined in `Cotejo.Application` and implemented in infrastructure. The row for the
+   infrastructure projects becomes:
+
+   | Project | May reference (ProjectReference) |
+   |---|---|
+   | `Cotejo.Data`, `Cotejo.Cache`, `Cotejo.Transport` | `Cotejo.Application` and `Cotejo.Domain` (directly or transitively through `Application`). Never `Api`, `ServiceDefaults`, `AppHost`, or each other |
+
+2. **Test-project row**: the "Test projects" row stays as is, with one exception:
+   `Cotejo.ArchitectureTests` may reference every project under `src/` except `Cotejo.AppHost`
+   (i.e. `Domain`, `Application`, `Data`, `Cache`, `Transport`, `ServiceDefaults`, `Api`), so it
+   can check the reference graph and the module namespace rules of ADR-0006 across all
+   assemblies. The architecture-test library and rules themselves are decided in ADR-0007.
+
+Rules 1-4 above are unchanged.
