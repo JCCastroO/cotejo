@@ -50,16 +50,31 @@ public sealed class OutboxWriterMappingTests : IDisposable
     }
 
     [Fact]
-    public void Enqueue_gives_each_message_a_new_uuid_v7_id()
+    public void Enqueue_uses_the_event_id_as_the_message_id()
     {
+        var first = NewEvent();
+        var second = NewEvent();
         var writer = CreateWriter();
 
-        writer.Enqueue(NewEvent(), "Charge", EntityId.New());
-        writer.Enqueue(NewEvent(), "Charge", EntityId.New());
+        writer.Enqueue(first, "Charge", EntityId.New());
+        writer.Enqueue(second, "Charge", EntityId.New());
 
-        var ids = _context.ChangeTracker.Entries<OutboxMessage>().Select(entry => entry.Entity.Id).ToList();
-        ids.Should().HaveCount(2).And.OnlyHaveUniqueItems();
-        ids.Should().AllSatisfy(id => id.Version.Should().Be(7));
+        _context.ChangeTracker.Entries<OutboxMessage>().Select(entry => entry.Entity.Id)
+            .Should().BeEquivalentTo([first.EventId, second.EventId]);
+    }
+
+    [Fact]
+    public void Enqueue_of_the_same_event_twice_in_one_unit_of_work_throws_and_keeps_one_message()
+    {
+        var evt = NewEvent();
+        var writer = CreateWriter();
+        writer.Enqueue(evt, "Charge", EntityId.New());
+
+        var act = () => writer.Enqueue(evt, "Charge", EntityId.New());
+
+        // The writer rejects it before Add, so the unit of work stays usable.
+        act.Should().Throw<InvalidOperationException>().WithMessage("*already enqueued in this unit of work*");
+        SingleMessage().Id.Should().Be(evt.EventId);
     }
 
     [Fact]

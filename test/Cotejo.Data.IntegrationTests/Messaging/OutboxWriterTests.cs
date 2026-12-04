@@ -84,6 +84,52 @@ public sealed class OutboxWriterTests(PostgreSqlFixture postgres) : IAsyncLifeti
         row.Attempts.Should().Be(0);
         row.ProcessedAt.Should().BeNull();
         row.DeadAt.Should().BeNull();
+        (await ReadOutboxIdsAsync()).Should().Equal(evt.EventId);
+    }
+
+    [Fact]
+    public async Task Enqueue_of_the_same_event_twice_in_one_unit_of_work_commits_one_row()
+    {
+        var evt = NewEvent();
+        await using (var context = CreateContext())
+        {
+            var writer = CreateWriter(context);
+            writer.Enqueue(evt, "Charge", EntityId.New());
+
+            var act = () => writer.Enqueue(evt, "Charge", EntityId.New());
+
+            act.Should().Throw<InvalidOperationException>().WithMessage("*already enqueued in this unit of work*");
+            await context.SaveChangesAsync();
+        }
+
+        (await ReadOutboxIdsAsync()).Should().Equal(evt.EventId);
+    }
+
+    [Fact]
+    public async Task Enqueue_of_an_already_committed_event_fails_on_SaveChanges_and_commits_nothing_more()
+    {
+        var evt = NewEvent();
+        await using (var context = CreateContext())
+        {
+            CreateWriter(context).Enqueue(evt, "Charge", EntityId.New());
+            await context.SaveChangesAsync();
+        }
+
+        var aggregateId = EntityId.New();
+        await using (var context = CreateContext())
+        {
+            context.Add(new TestBusinessRow(aggregateId, "charge 43"));
+            CreateWriter(context).Enqueue(evt, "Charge", aggregateId);
+
+            var act = () => context.SaveChangesAsync();
+
+            (await act.Should().ThrowAsync<DbUpdateException>())
+                .WithInnerException<PostgresException>()
+                .Which.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
+        }
+
+        (await ReadOutboxIdsAsync()).Should().Equal(evt.EventId);
+        (await CountBusinessRowsAsync()).Should().Be(0, "the business change rolls back with the duplicate event");
     }
 
     [Fact]
@@ -164,6 +210,9 @@ public sealed class OutboxWriterTests(PostgreSqlFixture postgres) : IAsyncLifeti
         (await QueryAsync(
             $"SELECT count(*) FROM {TestBusinessRow.Schema}.{TestBusinessRow.Table}",
             reader => reader.GetInt64(0)))[0];
+
+    private Task<List<Guid>> ReadOutboxIdsAsync() =>
+        QueryAsync("SELECT id FROM messaging.outbox_messages", reader => reader.GetGuid(0));
 
     private Task<List<OutboxRow>> ReadOutboxAsync() =>
         QueryAsync(
