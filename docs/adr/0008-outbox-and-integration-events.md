@@ -29,7 +29,8 @@ Other constraints already decided:
 
 - ADR-0001: the source-generated `Mediator` library (MIT) dispatches requests and notifications.
   Its generated registration uses `ForeachAwaitPublisher`, which calls every notification handler
-  one after the other **in the caller's DI scope**, and stops at the first exception. Mediator is
+  one after the other **in the caller's DI scope** and, if any of them fails, throws an
+  `AggregateException` after all have run (probed in review against the pinned 3.0.2). Mediator is
   registered `Scoped`.
 - ADR-0004 (as amended by ADR-0006): ports are defined in `Cotejo.Application` and implemented in
   infrastructure; `Cotejo.Data`, `Cotejo.Cache` and `Cotejo.Transport` may reference
@@ -54,7 +55,7 @@ and row-level security.
 
 | Option | Per-handler DI scope (own `DbContext`, own transaction) | Per-handler failure isolation and idempotency key | Fits ADR-0001 / ADR-0006 | Cost |
 |---|---|---|---|---|
-| Mediator `INotification` (integration events implement it, handlers are `INotificationHandler<T>`) | No: `ForeachAwaitPublisher` runs all handlers in one scope, so they share one `DbContext` and one transaction | No: the first exception stops the remaining handlers; no stable identity per handler to key an idempotency record | Integration-event records in `IntegrationEvents` would depend on a library type | None to write; hard to change the publisher semantics |
+| Mediator `INotification` (integration events implement it, handlers are `INotificationHandler<T>`) | No: `ForeachAwaitPublisher` runs all handlers in one scope, so they share one `DbContext` and one transaction | No: all handlers write through the same `DbContext` and transaction, so one failure rolls back the others' work, and the `AggregateException` arrives only at the end; there is no stable identity per handler to key an idempotency record | Integration-event records in `IntegrationEvents` would depend on a library type | None to write; hard to change the publisher semantics |
 | Own `IIntegrationEventHandler<T>` + dispatcher | Yes: the dispatcher creates one scope per handler | Yes: each handler has a stable consumer name; each runs and commits on its own | Events stay plain records implementing our own marker; Mediator keeps requests and in-module domain events | Small dispatcher, registry and DI scanning to write and test |
 | Messaging framework (Wolverine, MassTransit, ...) | Yes | Yes | New library (needs its own ADR); ADR-0001 already rejected Wolverine for scope; it would decide the outbox, transports and hosting | Licence/maintenance review; large surface across Data, Transport and Api |
 
@@ -108,6 +109,16 @@ signatures, not placement or responsibility. The dispatcher runs each handler in
 through the unit-of-work port of ADR-0006 section 6 (cross-cutting, also in
 `Cotejo.Application.Abstractions`), whose Data implementation wraps
 `Database.CreateExecutionStrategy()` (ADR-0005 note of task #10).
+
+A consumer handler may send a Mediator command of its own module, which passes through the
+transaction/Outbox pipeline behaviour of ADR-0001. **That behaviour joins an ambient transaction
+when one exists**: if the scoped unit of work already has an open transaction (the dispatcher's), the
+behaviour does not begin, commit or roll back a transaction and does not open its own execution
+strategy; it publishes the collected domain events and flushes with `SaveChanges` inside the ambient
+transaction, and the owner of the transaction (the dispatcher) commits once, together with the
+idempotency row. Only when no transaction is open (e.g. a request from the Api) does the behaviour
+start and commit its own. Nested transactions and double commits are therefore impossible, and
+consumer handlers do not bypass the pipeline.
 
 `Cotejo.Data` gains a `ProjectReference` to `Cotejo.Application`, which the ADR-0004 amendment
 already allows.
@@ -166,11 +177,26 @@ already allows.
   another relay, and a failed message is retried after later ones succeed). **No consumer may depend
   on order.** Consumers that need it compare a version or timestamp carried in the event (e.g. fee
   schedule version and validity period, ADR-0006 section 8) and ignore stale data.
-- **Handlers must be idempotent.** The dispatcher enforces it for database effects: inside each
-  handler's transaction it first inserts `(message_id, consumer)` into the consumer-idempotency
-  table; if the row already exists the handler is skipped; otherwise the handler runs and its changes
-  commit together with that row. Effects outside PostgreSQL (HTTP calls, files, cache) are not covered
-  by the guard; such handlers must be idempotent by themselves (e.g. idempotency keys).
+- **Handlers must be idempotent.** The dispatcher enforces it for database effects with a guard
+  that runs inside each handler's transaction, **before the handler body**:
+  - The idempotency port executes a raw SQL statement
+    `INSERT INTO messaging.processed_messages (message_id, consumer, processed_at) VALUES (...)
+    ON CONFLICT (message_id, consumer) DO NOTHING` and checks the number of affected rows.
+  - **1 row**: first delivery to this consumer; the handler runs and its changes commit together
+    with the guard row. If the handler fails, the transaction rolls back and the guard row with it.
+  - **0 rows**: already processed (or being processed, see below); the handler is skipped and the
+    transaction commits with no changes.
+  - The guard is **not** a tracked EF entity (a duplicate would only surface at `SaveChanges`, after
+    the handler's side effects), does **not** rely on catching a unique violation (`23505` aborts
+    the PostgreSQL transaction, so nothing else can run in it), and is **not** a `SELECT` followed
+    by an `INSERT` (two deliveries can both see "absent" and both run the handler).
+  - Under Read Committed (the PostgreSQL default, which the transaction uses), a concurrent
+    duplicate delivery to the same consumer blocks on the conflicting insert until the first
+    transaction ends: if the first commits, the insert affects 0 rows and the duplicate is skipped;
+    if it rolls back, the insert succeeds and the duplicate runs the handler.
+
+  Effects outside PostgreSQL (HTTP calls, files, cache) are not covered by the guard; such handlers
+  must be idempotent by themselves (e.g. idempotency keys).
 - **A failure in one handler causes redelivery to all handlers of that message.** The message stays
   pending (`processed_at` null, attempt count and last error updated) and the whole envelope is
   dispatched again later. Handlers that already succeeded are skipped by their idempotency row; only
@@ -202,6 +228,10 @@ the idempotency guard (section 4) absorbs it.
 Consequences of holding the transaction: batches stay small and handlers short; each running relay
 uses one connection for the claim plus one per running handler (connection pool sizing must allow
 for it); PostgreSQL `idle_in_transaction_session_timeout`, if set, must exceed the longest batch.
+A long-held claim transaction also holds back the database's xmin horizon: while it is open, vacuum
+cannot remove row versions that became dead after it started, in any table of the database. High-churn
+tables such as `outbox_messages` (every row is inserted, then updated) and `processed_messages` bloat
+and their queries slow down. This is another reason for small batches and short handlers.
 
 ### 6. Tables in schema `messaging`
 
@@ -235,7 +265,8 @@ outbox). The producer module converts explicitly in `Cotejo.Application.<Produce
 - This happens **before** the unit of work's single `SaveChanges`, so the business change and the
   outbox row commit in one transaction. The transaction/Outbox pipeline behaviour (ADR-0001
   Consequences) is where domain events collected from the unit of work are published before the
-  commit; how it collects them is decided by that behaviour's task.
+  commit; how it collects them is decided by that behaviour's task. When it runs inside a consumer
+  handler, it joins the dispatcher's ambient transaction instead of opening its own (section 1).
 
 Not every domain event becomes an integration event; only those a module chooses to publish.
 
@@ -257,19 +288,39 @@ Not every domain event becomes an integration event; only those a module chooses
 ### 9. Migration application strategy
 
 - Migrations for the single `CotejoDbContext` live in `Cotejo.Data` (one history, ADR-0006
-  section 7); the folder layout is left to the first task that adds a migration. Creating them needs
-  the EF Core tooling package `Microsoft.EntityFrameworkCore.Design` (part of EF Core, already in the
-  stack) on the same 10.0.x line as `Npgsql.EntityFrameworkCore.PostgreSQL`, referenced with
-  `PrivateAssets="all"`; exact version **to verify** by that task.
-- **Development (Aspire AppHost) and integration tests**: the Api applies pending migrations at
-  startup with `Database.MigrateAsync()` inside the execution strategy, before `app.Run()` (so before
-  the relay hosted service starts), **only when `Database:MigrateOnStartup` is `true`**. A missing key
-  means `false`; `appsettings.Development.json` sets it to `true`, and the Api integration-test
-  factory sets it as well. Data integration tests that do not host the Api call `MigrateAsync()` in
-  their fixture.
+  section 7); the folder layout is left to the first task that adds a migration.
+- **Design-time tooling**: `CotejoDbContext` is registered only through the Aspire
+  `AddNpgsqlDbContext` call in `AddData()`, which runs inside the Api host and needs the
+  AppHost-injected connection string, so `dotnet ef` cannot build it from the Api. `Cotejo.Data`
+  therefore gets an `IDesignTimeDbContextFactory<CotejoDbContext>` (namespace `Cotejo.Data`) that
+  builds `DbContextOptions<CotejoDbContext>` with `UseNpgsql` and calls the single options
+  constructor (consistent with the ADR-0005 note of task #10). It reads the connection string from
+  the `ConnectionStrings__cotejo` environment variable when set, and otherwise uses a local
+  placeholder (no secret committed): adding a migration or building a bundle does not need a live
+  database. `dotnet ef` commands use `Cotejo.Data` as both project and startup project.
+- **New package reference (recorded against ADR-0005)**: `Microsoft.EntityFrameworkCore.Design`
+  (MIT, part of EF Core, which the stack already lists), referenced **only** by `Cotejo.Data` with
+  `PrivateAssets="all"` so it never flows to `Cotejo.Api` or to test projects; pinned centrally on
+  the same 10.0.x line as `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4. The exact version is
+  **to verify** on nuget.org by the first migration task, which also adds an implementation note to
+  ADR-0005. `Microsoft.EntityFrameworkCore.Tools` is not needed; the `dotnet-ef` global/local tool is
+  used instead.
+- **Applying migrations at startup**: `Cotejo.Data` exposes one extension,
+  `ApplyCotejoMigrationsAsync(this IHost host)`, next to `AddData()` and `AddOutboxRelay()`. It runs
+  `Database.MigrateAsync()` inside `Database.CreateExecutionStrategy()` in a scope of its own, and
+  does so **only when both** `Database:MigrateOnStartup` is `true` **and** the host environment is
+  Development (`IHostEnvironment.IsDevelopment()`); otherwise it does nothing. A missing key means
+  `false`. `Program.cs` calls `await app.ApplyCotejoMigrationsAsync();` after `builder.Build()` and
+  before `app.Run()` (so before the relay hosted service starts); it never calls
+  `Database.MigrateAsync()` itself (ADR-0004 rule 4: composition only through layer extensions).
+- **Development (Aspire AppHost) and integration tests**: `appsettings.Development.json` sets
+  `Database:MigrateOnStartup` to `true`. The Api integration-test factory already runs the Api in
+  Development (ADR-0005 note of task #14), so it gets migrations the same way. Data integration
+  tests that do not host the Api call `MigrateAsync()` in their fixture.
 - **Other environments**: migrations are applied by a deployment step before the new Api version
   starts, using an EF Core migration bundle (`dotnet ef migrations bundle`) or an idempotent SQL
-  script generated from the same migrations. The Api never migrates outside Development.
+  script generated from the same migrations. The environment check means the Api never migrates
+  outside Development, even if `Database:MigrateOnStartup` is set by mistake.
 - EF Core 9+ takes a database-wide lock while migrating, so two Api instances starting together in
   Development do not apply migrations twice (Npgsql provider support **to verify** by the first
   migration task).
@@ -280,8 +331,9 @@ Not every domain event becomes an integration event; only those a module chooses
 
 - **Mediator notifications for integration events**: no code to write, but `ForeachAwaitPublisher`
   runs all handlers in one scope (shared `DbContext` and transaction, so one handler's failure rolls
-  back the others' work and the idempotency row cannot be per consumer) and stops at the first
-  exception. A custom `INotificationPublisher` could create scopes, but handlers would still have no
+  back the others' work and the idempotency row cannot be per consumer); it runs every handler and
+  throws an `AggregateException` at the end, so the caller learns only afterwards which handlers
+  failed, with no stable per-handler identity to record or retry them separately. A custom `INotificationPublisher` could create scopes, but handlers would still have no
   stable identity. Rejected.
 - **Wolverine / MassTransit**: complete outbox, relay and consumer stack, but a new framework that
   would decide the design of Data, Transport and Api; would need its own library ADR. Rejected for v1.
@@ -310,8 +362,13 @@ Not every domain event becomes an integration event; only those a module chooses
 - New code (follow-up tasks): the messaging ports, registry and dispatcher in
   `Cotejo.Application.Abstractions.Messaging`; `EfCoreOutbox`, `PostgresOutboxRelay`,
   `OutboxRelayHostedService`, the idempotency store and the two entity configurations in
-  `Cotejo.Data.Messaging`; `AddOutboxRelay()`; the first migration; the `Outbox:Relay:Enabled` and
-  `Database:MigrateOnStartup` settings in the Api.
+  `Cotejo.Data.Messaging`; `AddOutboxRelay()`; the first migration, the design-time
+  `IDesignTimeDbContextFactory<CotejoDbContext>` and `ApplyCotejoMigrationsAsync()` in `Cotejo.Data`;
+  the `Outbox:Relay:Enabled` and `Database:MigrateOnStartup` settings in the Api.
+- The transaction/Outbox pipeline behaviour (ADR-0001) must detect an ambient transaction and join
+  it (section 1); its task tests both paths (Api request and consumer handler).
+- `Cotejo.Data` gains a `PrivateAssets="all"` reference to `Microsoft.EntityFrameworkCore.Design`
+  (section 9); QA rejects it anywhere else.
 - `Cotejo.Data` references `Cotejo.Application` (allowed by the ADR-0004 amendment).
 - Every integration-event record declares a name following section 8; every consumer handler
   declares a consumer name following section 2. Startup fails otherwise.
@@ -330,8 +387,12 @@ Not every domain event becomes an integration event; only those a module chooses
 
 ## Open questions (human to resolve before acceptance)
 
-- Confirm the migration strategy of section 9 (Api migrates at startup in Development only;
-  bundle or idempotent script elsewhere).
+- Confirm the migration strategy of section 9 (Api migrates at startup through
+  `ApplyCotejoMigrationsAsync()` only in Development with `Database:MigrateOnStartup`; bundle or
+  idempotent script elsewhere; design-time factory and `Microsoft.EntityFrameworkCore.Design` in
+  `Cotejo.Data`).
+- Confirm that the transaction/Outbox pipeline behaviour joins an ambient transaction (section 1)
+  rather than consumer handlers bypassing the transactional pipeline.
 - Confirm that the idempotency guard is enforced by the dispatcher (database effects) rather than
   left entirely to each handler.
 
