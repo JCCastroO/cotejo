@@ -124,3 +124,21 @@ Added by task #11 (does not change the decision above).
   Data integration tests. Startup runs through `DockerGuard`, which turns a missing Docker endpoint
   (`DockerUnavailableException`) or a startup longer than 3 minutes into a
   `DockerNotAvailableException` whose message starts with "Docker is not available".
+
+Added by task #12 (does not change the decision above).
+
+- `Testcontainers.Redis` 4.17.0 (MIT), checked on nuget.org on 2026-12-04 (latest stable); same
+  version line as `Testcontainers.PostgreSql`. Pinned in `Directory.Packages.props`; referenced
+  only by `Cotejo.Cache.IntegrationTests`.
+- `StackExchange.Redis` 2.13.17 (MIT), pinned centrally and referenced only by
+  `Cotejo.Cache.IntegrationTests` for the SET/GET smoke test. This ADR does not list it; it is the
+  Redis client named by ADR-0004 for `Cotejo.Cache`. 2.13.17 is the version `Aspire.StackExchange.Redis`
+  and `Aspire.Hosting.Redis` 17.0.1 depend on (3.x is available but would diverge from Aspire).
+- Image pinned to `docker.io/library/redis:8.10`, the default tag of `Aspire.Hosting.Redis` 17.0.1
+  used by the AppHost (read from the package). Bump both together.
+- `RedisFixture` (collection fixture `RedisCollection`) starts one container for the Cache
+  integration tests through a copy of `DockerGuard` (ADR-0004 lets a test project reference only
+  the project under test, so the guard is duplicated rather than moved to a shared project). The
+  Cache copy also disposes a container that finishes starting after the timeout, and reports a
+  timeout as `ContainerStartupTimeoutException` whose message mentions a possibly slow first image
+  pull instead of claiming Docker is not available.
