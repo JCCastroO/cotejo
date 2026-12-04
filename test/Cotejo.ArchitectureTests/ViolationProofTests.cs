@@ -1,6 +1,8 @@
 using Cotejo.ArchitectureTests.Fixtures;
 using Cotejo.ArchitectureTests.Fixtures.ForbiddenDataUsage;
+using Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call;
 using Cotejo.ArchitectureTests.Rules;
+using Cotejo.Domain.Abstractions;
 
 namespace Cotejo.ArchitectureTests;
 
@@ -11,6 +13,7 @@ namespace Cotejo.ArchitectureTests;
 public class ViolationProofTests
 {
     private const string FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenDataUsage";
+    private const string Version7FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call";
 
     [Fact]
     public void Project_reference_rule_fails_on_a_Domain_csproj_referencing_Data()
@@ -118,6 +121,35 @@ public class ViolationProofTests
             typeof(DomainTypeUsingDbContext).Assembly,
             LayerGraph.ForbiddenProjectsFor(LayerGraph.Domain, LayerGraph.Data),
             FixtureNamespace);
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Call_rule_fails_on_a_type_calling_Guid_CreateVersion7()
+    {
+        var act = () => TypeDependencyRules.ShouldCallOnlyFrom(
+            typeof(TypeCallingCreateVersion7).Assembly,
+            typeof(Guid),
+            nameof(Guid.CreateVersion7),
+            typeof(EntityId),
+            Version7FixtureNamespace);
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(TypeCallingCreateVersion7).FullName)
+            .And.Contain("System.Guid::CreateVersion7()")
+            .And.Contain("System.Guid::CreateVersion7(System.DateTimeOffset)");
+    }
+
+    [Fact]
+    public void Call_rule_passes_on_the_fixture_when_it_is_the_allowed_caller()
+    {
+        var act = () => TypeDependencyRules.ShouldCallOnlyFrom(
+            typeof(TypeCallingCreateVersion7).Assembly,
+            typeof(Guid),
+            nameof(Guid.CreateVersion7),
+            typeof(TypeCallingCreateVersion7),
+            Version7FixtureNamespace);
 
         act.Should().NotThrow();
     }

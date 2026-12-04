@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using ArchUnitNET.Domain;
+using ArchUnitNET.Domain.Dependencies;
 using ArchUnitNET.Fluent.Conditions;
+using ArchUnitNET.Fluent.Syntax.Elements.Types;
 using ArchUnitNET.Loader;
 using ArchUnitNET.xUnit;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
@@ -31,24 +33,70 @@ public static class TypeDependencyRules
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(forbiddenAssemblies);
 
-        var architecture = Architectures
-            .GetOrAdd(subject, assembly => new Lazy<Architecture>(() => Load(assembly)))
-            .Value;
-
+        var architecture = ArchitectureOf(subject);
         var subjectName = subject.GetName().Name!;
-        var subjectTypes = Types().That().ResideInAssembly(subject);
-        var types = inNamespace is null
-            ? subjectTypes
-            : subjectTypes.And().FollowCustomPredicate(
-                type => InNamespace(type, inNamespace),
-                $"reside in namespace {inNamespace}");
 
-        types.Should()
+        SubjectTypes(subject, inNamespace).Should()
             .FollowCustomCondition(
                 type => Check(type, forbiddenAssemblies),
                 $"not depend on types of [{forbiddenAssemblies}] (ADR-0004, assembly {subjectName})")
             .Check(architecture);
     }
+
+    /// <summary>
+    /// Fails when a type of <paramref name="subject"/> (optionally only the types in
+    /// <paramref name="inNamespace"/> or below it), other than <paramref name="allowedCaller"/> and
+    /// its nested types, calls any overload of <paramref name="declaringType"/>.<paramref name="methodName"/>.
+    /// </summary>
+    public static void ShouldCallOnlyFrom(
+        System.Reflection.Assembly subject,
+        System.Type declaringType,
+        string methodName,
+        System.Type allowedCaller,
+        string? inNamespace = null)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(declaringType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(methodName);
+        ArgumentNullException.ThrowIfNull(allowedCaller);
+
+        var architecture = ArchitectureOf(subject);
+        var method = $"{declaringType.FullName}.{methodName}";
+
+        SubjectTypes(subject, inNamespace)
+            .And().FollowCustomPredicate(
+                type => !IsOrIsNestedIn(type, allowedCaller.FullName!),
+                $"are not {allowedCaller.FullName}")
+            .Should()
+            .FollowCustomCondition(
+                type => CheckCalls(type, declaringType.FullName!, methodName),
+                $"not call {method} (only {allowedCaller.FullName} may, assembly {subject.GetName().Name})")
+            // No other type left to check is a pass; that the rule can see the call at all is
+            // proven by the violation-proof tests.
+            .WithoutRequiringPositiveResults()
+            .Check(architecture);
+    }
+
+    private static ConditionResult CheckCalls(IType type, string declaringType, string methodName)
+    {
+        var offending = type.Dependencies
+            .OfType<MethodCallDependency>()
+            .Select(dependency => dependency.TargetMember)
+            .Where(member => member.DeclaringType.FullName == declaringType
+                && member.Name.StartsWith(methodName + "(", StringComparison.Ordinal))
+            .Select(member => member.FullName)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return new ConditionResult(type, offending.Count == 0, $"calls {string.Join(", ", offending)}");
+    }
+
+    // Compiler-generated closures and local functions are nested types of the allowed caller.
+    private static bool IsOrIsNestedIn(IType type, string allowed) =>
+        type.FullName == allowed
+        || type.FullName.StartsWith(allowed + "+", StringComparison.Ordinal)
+        || type.FullName.StartsWith(allowed + "/", StringComparison.Ordinal);
 
     private static ConditionResult Check(IType type, NamePatterns forbiddenAssemblies)
     {
@@ -64,6 +112,22 @@ public static class TypeDependencyRules
             type,
             offending.Count == 0,
             $"depends on {string.Join(", ", offending)}");
+    }
+
+    private static Architecture ArchitectureOf(System.Reflection.Assembly subject) =>
+        Architectures
+            .GetOrAdd(subject, assembly => new Lazy<Architecture>(() => Load(assembly)))
+            .Value;
+
+    private static GivenTypesConjunction SubjectTypes(System.Reflection.Assembly subject, string? inNamespace)
+    {
+        var subjectTypes = Types().That().ResideInAssembly(subject);
+
+        return inNamespace is null
+            ? subjectTypes
+            : subjectTypes.And().FollowCustomPredicate(
+                type => InNamespace(type, inNamespace),
+                $"reside in namespace {inNamespace}");
     }
 
     private static bool InNamespace(IType type, string ns)
