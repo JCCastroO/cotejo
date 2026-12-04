@@ -181,3 +181,16 @@ Added by task #10 (does not change the decision above).
 - `AddNpgsqlDbContext` enables DbContext pooling and a retrying execution strategy: explicit
   transactions (Outbox) must run inside `Database.CreateExecutionStrategy()`, and `CotejoDbContext`
   must keep a single `DbContextOptions<CotejoDbContext>` constructor without scoped services.
+
+Added by task #14 (does not change the decision above).
+
+- `Microsoft.AspNetCore.Mvc.Testing` 10.0.15 (MIT, part of ASP.NET Core), pinned centrally on the
+  same 10.0.x patch as the other `Microsoft.*` test pins and referenced only by
+  `Cotejo.Api.IntegrationTests`, together with the three Testcontainers modules (4.17.0).
+- `ApiFixture` (collection fixture `ApiCollection`) starts PostgreSQL, Redis and RabbitMQ in
+  parallel through a fourth copy of `DockerGuard`, with the same image tags as the Data, Cache and
+  Transport fixtures, and builds `CotejoApiFactory` (`WebApplicationFactory<Program>`). The factory
+  runs the Api in `Development` (`/health` is mapped only there) and sets
+  `ConnectionStrings:cotejo`, `ConnectionStrings:cache` and `ConnectionStrings:messaging` with
+  `UseSetting`, so the Aspire client integrations see them while `Program.cs` runs. `Program` is
+  public on net10 without a `public partial class Program;` declaration.
