@@ -1,6 +1,11 @@
 using Cotejo.ArchitectureTests.Fixtures;
 using Cotejo.ArchitectureTests.Fixtures.ForbiddenDataUsage;
+using Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency.Closing.Engine;
+using Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency.Ledger;
+using Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency.SharedKernel;
 using Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call;
+using Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler.Ledger;
+using Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler.Reconciliation;
 using Cotejo.ArchitectureTests.Rules;
 using Cotejo.Domain.Abstractions;
 
@@ -14,6 +19,21 @@ public class ViolationProofTests
 {
     private const string FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenDataUsage";
     private const string Version7FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call";
+    private const string ModuleFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency";
+    private const string HandlerFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler";
+
+    // The fixture namespaces play one layer of a few modules, with the real ADR-0006 matrix rows.
+    private static readonly ModuleBoundaries FixtureModules = new(
+        ["Ledger", "Reconciliation", "Closing"],
+        ModuleGraph.Matrix,
+        [ModuleFixtureRoot],
+        ModuleFixtureRoot);
+
+    private static readonly ModuleBoundaries HandlerFixtureModules = new(
+        ["Ledger", "Reconciliation"],
+        ModuleGraph.Matrix,
+        [HandlerFixtureRoot],
+        HandlerFixtureRoot);
 
     [Fact]
     public void Project_reference_rule_fails_on_a_Domain_csproj_referencing_Data()
@@ -150,6 +170,113 @@ public class ViolationProofTests
             nameof(Guid.CreateVersion7),
             typeof(TypeCallingCreateVersion7),
             Version7FixtureNamespace);
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Module_rule_fails_on_a_Ledger_type_using_Reconciliation_with_source_type_and_target_namespace()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(LedgerTypeUsingReconciliation).Assembly,
+            $"{ModuleFixtureRoot}.Ledger",
+            FixtureModules.ForbiddenFor("Ledger", allowMatrixIntegrationEvents: true),
+            "ADR-0006 matrix, fixture");
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(LedgerTypeUsingReconciliation).FullName)
+            .And.Contain($"in namespace {ModuleFixtureRoot}.Reconciliation)")
+            .And.Contain($"in namespace {ModuleFixtureRoot}.Reconciliation.IntegrationEvents)");
+    }
+
+    [Fact]
+    public void Module_rule_passes_on_the_fixture_when_the_type_is_in_its_own_module()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(LedgerTypeUsingReconciliation).Assembly,
+            $"{ModuleFixtureRoot}.Reconciliation",
+            FixtureModules.ForbiddenFor("Reconciliation", allowMatrixIntegrationEvents: true),
+            "ADR-0006 matrix, fixture");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Module_rule_passes_on_integration_events_along_a_matrix_edge()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(LedgerTypeUsingReconciliation).Assembly,
+            $"{ModuleFixtureRoot}.Closing.Projections",
+            FixtureModules.ForbiddenFor("Closing", allowMatrixIntegrationEvents: true),
+            "ADR-0006 matrix, fixture");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Module_rule_fails_on_a_private_type_even_along_a_matrix_edge()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(ClosingTypeUsingReconciliationEngine).Assembly,
+            $"{ModuleFixtureRoot}.Closing.Engine",
+            FixtureModules.ForbiddenFor("Closing", allowMatrixIntegrationEvents: true),
+            "ADR-0006 matrix, fixture");
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(ClosingTypeUsingReconciliationEngine).FullName)
+            .And.Contain($"in namespace {ModuleFixtureRoot}.Reconciliation)");
+    }
+
+    [Fact]
+    public void Data_module_rule_fails_on_integration_events_even_along_a_matrix_edge()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(LedgerTypeUsingReconciliation).Assembly,
+            $"{ModuleFixtureRoot}.Closing.Projections",
+            FixtureModules.ForbiddenFor("Closing", allowMatrixIntegrationEvents: false),
+            "ADR-0006 section 7, fixture");
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain($"in namespace {ModuleFixtureRoot}.Reconciliation.IntegrationEvents)");
+    }
+
+    [Fact]
+    public void Shared_kernel_rule_fails_on_a_kernel_type_using_a_module()
+    {
+        var act = () => TypeDependencyRules.ShouldNotDependOnNamespaces(
+            typeof(SharedKernelTypeUsingLedger).Assembly,
+            $"{ModuleFixtureRoot}.SharedKernel",
+            FixtureModules.AllModuleNamespaces(),
+            "ADR-0006 section 2, fixture",
+            requireTypes: false);
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(SharedKernelTypeUsingLedger).FullName)
+            .And.Contain($"in namespace {ModuleFixtureRoot}.Ledger)");
+    }
+
+    [Fact]
+    public void Handler_rule_fails_on_a_handler_of_another_module_domain_event()
+    {
+        var act = () => NotificationHandlerRules.ShouldHandleOnlyOwnModuleDomainEvents(
+            typeof(ReconciliationHandlerOfLedgerEvent).Assembly,
+            HandlerFixtureModules,
+            HandlerFixtureRoot);
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(ReconciliationHandlerOfLedgerEvent).FullName)
+            .And.Contain(typeof(ChargeImported).FullName)
+            .And.Contain("module Ledger")
+            .And.NotContain(typeof(ChargeImportedHandler).FullName);
+    }
+
+    [Fact]
+    public void Handler_rule_passes_on_a_handler_of_its_own_module_domain_event()
+    {
+        var act = () => NotificationHandlerRules.ShouldHandleOnlyOwnModuleDomainEvents(
+            typeof(ChargeImportedHandler).Assembly,
+            HandlerFixtureModules,
+            $"{HandlerFixtureRoot}.Ledger");
 
         act.Should().NotThrow();
     }
