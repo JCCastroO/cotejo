@@ -12,7 +12,8 @@ public static class ReconciliationModule
     /// <summary>
     /// Registers the Reconciliation module's Application services: today only its catalogue entry. Mediator
     /// handlers are found by the source generator in <c>AddApplication()</c>, so this never calls
-    /// <c>AddMediator</c>.
+    /// <c>AddMediator</c>. The module's integration events are registered here, with
+    /// <c>services.AddIntegrationEvent&lt;TEvent&gt;("reconciliation.&lt;event-kebab&gt;.v&lt;N&gt;")</c> (ADR-0008).
     /// </summary>
     public static IServiceCollection AddReconciliation(this IServiceCollection services)
     {
