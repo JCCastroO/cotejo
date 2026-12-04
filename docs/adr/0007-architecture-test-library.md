@@ -1,8 +1,9 @@
 # 0007. Architecture-test library
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 - Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-04 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -59,7 +60,7 @@ Notes:
 
 ## Decision
 
-**Proposed: `TngTech.ArchUnitNET.xUnit` 0.13.5 (Apache-2.0), which brings
+**Decision (accepted): `TngTech.ArchUnitNET.xUnit` 0.13.5 (Apache-2.0), which brings
 `TngTech.ArchUnitNET` 0.13.5.**
 
 Reasons:
@@ -78,7 +79,7 @@ Reasons:
 This deviates from the product spec, which names NetArchTest: `NetArchTest.Rules` is unmaintained,
 and its fork lives in a personal repository with no commit for 18 months. If the human prefers the
 NetArchTest API, `NetArchTest.eNhancedEdition` 1.4.5 (MIT) is the fallback; it passed the same
-verification.
+verification. The human accepted ArchUnitNET on 2026-12-04, so the fallback is not used.
 
 ### Package and pinning
 
@@ -139,7 +140,7 @@ under `src/` except `Cotejo.AppHost`. This ADR does not change that amendment; i
   repository root at run time (e.g. by walking up to `Cotejo.slnx`).
 - Until the architecture tests land, QA keeps checking the ADR-0004 and ADR-0006 rules on every PR.
 
-## Open questions (human to resolve before acceptance)
+## Open questions
 
-- Accept ArchUnitNET (recommended) or take the NetArchTest API through
-  `NetArchTest.eNhancedEdition` 1.4.5 instead, despite the spec naming NetArchTest.
+None. Resolved at acceptance (2026-12-04): ArchUnitNET is accepted over the
+`NetArchTest.eNhancedEdition` fallback, despite the spec naming NetArchTest.
