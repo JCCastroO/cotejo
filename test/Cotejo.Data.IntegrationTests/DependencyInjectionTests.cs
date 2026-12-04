@@ -1,0 +1,58 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Cotejo.Data.IntegrationTests;
+
+// Registration only: resolving the DbContext does not open a connection, so these tests need no Docker.
+public sealed class DependencyInjectionTests
+{
+    private const string ConnectionString = "Host=localhost;Port=5432;Database=cotejo;Username=cotejo;Password=not-a-secret";
+
+    private static IHostApplicationBuilder CreateBuilder()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"ConnectionStrings:{DependencyInjection.ConnectionName}"] = ConnectionString,
+        });
+
+        return builder;
+    }
+
+    [Fact]
+    public void ConnectionName_matches_the_AppHost_database_resource()
+    {
+        DependencyInjection.ConnectionName.Should().Be("cotejo");
+    }
+
+    [Fact]
+    public void AddData_registers_CotejoDbContext_bound_to_the_Aspire_connection_string()
+    {
+        var builder = CreateBuilder();
+
+        var returned = builder.AddData();
+
+        returned.Should().BeSameAs(builder);
+        using var provider = builder.Services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+        context.Database.ProviderName.Should().Be("Npgsql.EntityFrameworkCore.PostgreSQL");
+        context.Database.GetConnectionString().Should().Be(ConnectionString);
+    }
+
+    [Fact]
+    public void AddData_keeps_the_integration_health_check()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        options.Registrations.Select(registration => registration.Name).Should().Contain(nameof(CotejoDbContext));
+    }
+}
