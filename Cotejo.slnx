@@ -18,6 +18,7 @@
   <Folder Name="/Tests/">
     <Project Path="test/Cotejo.Api.IntegrationTests/Cotejo.Api.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Application.UnitTests/Cotejo.Application.UnitTests.csproj" />
+    <Project Path="test/Cotejo.ArchitectureTests/Cotejo.ArchitectureTests.csproj" />
     <Project Path="test/Cotejo.Cache.IntegrationTests/Cotejo.Cache.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Data.IntegrationTests/Cotejo.Data.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Domain.UnitTests/Cotejo.Domain.UnitTests.csproj" />

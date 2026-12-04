@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="TngTech.ArchUnitNET.xUnit" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <!--
+    ADR-0004 amendment (ADR-0006): the architecture tests may reference every project under src/
+    except Cotejo.AppHost, so the compiled assemblies can be inspected.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cotejo.Api\Cotejo.Api.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Application\Cotejo.Application.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Cache\Cotejo.Cache.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Data\Cotejo.Data.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Domain\Cotejo.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.ServiceDefaults\Cotejo.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Transport\Cotejo.Transport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="AwesomeAssertions" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
