@@ -44,6 +44,40 @@ public static class TypeDependencyRules
     }
 
     /// <summary>
+    /// Fails when a type of <paramref name="subject"/> in <paramref name="inNamespace"/> (or below
+    /// it) depends on a type whose namespace <paramref name="forbidden"/> forbids. Each violation
+    /// names the source type, the target type and the target namespace. With
+    /// <paramref name="requireTypes"/> set, an empty <paramref name="inNamespace"/> fails too, so a
+    /// misspelt namespace cannot pass silently.
+    /// </summary>
+    public static void ShouldNotDependOnNamespaces(
+        System.Reflection.Assembly subject,
+        string inNamespace,
+        NamespaceSet forbidden,
+        string reason,
+        bool requireTypes = true)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentException.ThrowIfNullOrWhiteSpace(inNamespace);
+        ArgumentNullException.ThrowIfNull(forbidden);
+
+        var architecture = ArchitectureOf(subject);
+        var rule = SubjectTypes(subject, inNamespace).Should()
+            .FollowCustomCondition(
+                type => CheckNamespaces(type, forbidden),
+                $"not depend on namespaces {forbidden} ({reason}, assembly {subject.GetName().Name})");
+
+        if (requireTypes)
+        {
+            rule.Check(architecture);
+        }
+        else
+        {
+            rule.WithoutRequiringPositiveResults().Check(architecture);
+        }
+    }
+
+    /// <summary>
     /// Fails when a type of <paramref name="subject"/> (optionally only the types in
     /// <paramref name="inNamespace"/> or below it), other than <paramref name="allowedCaller"/> and
     /// its nested types, calls any overload of <paramref name="declaringType"/>.<paramref name="methodName"/>.
@@ -97,6 +131,19 @@ public static class TypeDependencyRules
         type.FullName == allowed
         || type.FullName.StartsWith(allowed + "+", StringComparison.Ordinal)
         || type.FullName.StartsWith(allowed + "/", StringComparison.Ordinal);
+
+    private static ConditionResult CheckNamespaces(IType type, NamespaceSet forbidden)
+    {
+        var offending = type.Dependencies
+            .Select(dependency => dependency.Target)
+            .Where(target => forbidden.Forbids(target.Namespace.FullName))
+            .Select(target => $"{target.FullName} (in namespace {target.Namespace.FullName})")
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return new ConditionResult(type, offending.Count == 0, $"depends on {string.Join(", ", offending)}");
+    }
 
     private static ConditionResult Check(IType type, NamePatterns forbiddenAssemblies)
     {
