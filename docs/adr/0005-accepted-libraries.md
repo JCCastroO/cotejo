@@ -70,3 +70,22 @@ Accepted on: 2026-12-03 by João Carlos de Castro Oliveira.
 
 - Confirm acceptance of each library and the layer restrictions above.
 - Exact package IDs/versions and net10 support, verified on nuget.org.
+
+## Implementation notes
+
+Added by task CU-wdx6zfcya7 (does not change the decision above).
+
+- FluentValidation packages, checked on nuget.org on 2026-12-04 (latest stable):
+  - `FluentValidation` 12.2.0 (published 2026-10-10), Apache-2.0. Targets `net8.0`, so it runs
+    on `net10.0`.
+  - `FluentValidation.DependencyInjectionExtensions` 12.2.0 (published 2026-10-10), Apache-2.0.
+    Targets `net8.0`; depends on `FluentValidation` 12.2.0 and
+    `Microsoft.Extensions.DependencyInjection.Abstractions` >= 2.1.0.
+  - Versions pinned in `Directory.Packages.props`; both packages referenced only by
+    `Cotejo.Application` (other projects see them only transitively).
+- net10 support confirmed by building and testing the solution on `net10.0`.
+- `AddApplication()` calls `AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly)`, so
+  only validators declared in the Application assembly are registered, with the library's
+  default scoped lifetime (matches the scoped mediator).
+- The validation pipeline behaviour that turns failures into `Error` values is a follow-up task.
+- NSubstitute and Testcontainers are not installed yet.
