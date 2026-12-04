@@ -142,3 +142,19 @@ Added by task #12 (does not change the decision above).
   Cache copy also disposes a container that finishes starting after the timeout, and reports a
   timeout as `ContainerStartupTimeoutException` whose message mentions a possibly slow first image
   pull instead of claiming Docker is not available.
+
+Added by task #13 (does not change the decision above).
+
+- `Testcontainers.RabbitMq` 4.17.0 (MIT), checked on nuget.org on 2026-12-04 (latest stable); same
+  version line as the other Testcontainers modules. Pinned in `Directory.Packages.props`; referenced
+  only by `Cotejo.Transport.IntegrationTests`.
+- `RabbitMQ.Client` 7.2.2 (Apache-2.0 / MPL-2.0 dual licence), pinned centrally and referenced only
+  by `Cotejo.Transport.IntegrationTests` for the publish/consume smoke test. This ADR does not list
+  it; it is the RabbitMQ client named by ADR-0004 for `Cotejo.Transport`. 7.2.2 is the version
+  `Aspire.Hosting.RabbitMQ` 17.0.1 depends on (7.3.0 is available but would diverge from Aspire).
+- Image pinned to `docker.io/library/rabbitmq:4.4`, the default tag of `Aspire.Hosting.RabbitMQ`
+  17.0.1 used by the AppHost without the management plugin (read from the package). Bump both
+  together.
+- `RabbitMqFixture` (collection fixture `RabbitMqCollection`) starts one container for the
+  Transport integration tests through a third copy of `DockerGuard` (same reason as task #12), with
+  the same `DockerNotAvailableException` / `ContainerStartupTimeoutException` behaviour.
