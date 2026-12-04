@@ -6,6 +6,7 @@ using Cotejo.Data.Insights;
 using Cotejo.Data.Ledger;
 using Cotejo.Data.Reconciliation;
 using Cotejo.Data.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 
 namespace Cotejo.Data;
@@ -32,7 +33,9 @@ public static class DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.AddNpgsqlDbContext<CotejoDbContext>(ConnectionName);
+        builder.AddNpgsqlDbContext<CotejoDbContext>(
+            ConnectionName,
+            configureDbContextOptions: options => options.UseNpgsql(CotejoDbContextOptions.ConfigureNpgsql));
 
         builder.Services
             .AddTenancyData()

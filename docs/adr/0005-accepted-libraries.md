@@ -194,3 +194,26 @@ Added by task #14 (does not change the decision above).
   `ConnectionStrings:cotejo`, `ConnectionStrings:cache` and `ConnectionStrings:messaging` with
   `UseSetting`, so the Aspire client integrations see them while `Program.cs` runs. `Program` is
   public on net10 without a `public partial class Program;` declaration.
+
+Added by task #28 (does not change the decision above).
+
+- `Microsoft.EntityFrameworkCore.Design` 10.0.15 (MIT, part of EF Core), checked on nuget.org on
+  2026-12-04: 10.0.15 is the EF Core version `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 resolves
+  to in `Cotejo.Data` (`Microsoft.EntityFrameworkCore` / `.Relational` 10.0.15) and the latest 10.0.x.
+  Pinned in `Directory.Packages.props`; referenced only by `Cotejo.Data` with `PrivateAssets="all"`
+  (ADR-0008 section 9), checked by `DesignPackageRulesTests` in the architecture tests.
+- `dotnet-ef` 10.0.15 pinned in the local tool manifest `.config/dotnet-tools.json` (restore with
+  `dotnet tool restore`). `Microsoft.EntityFrameworkCore.Tools` is not used. Commands run with
+  `Cotejo.Data` as both project and startup project, e.g.
+  `dotnet ef migrations add <Name> --project src/Cotejo.Data --startup-project src/Cotejo.Data --output-dir Migrations`;
+  `CotejoDesignTimeDbContextFactory` builds the context (`ConnectionStrings__cotejo` when set,
+  otherwise a password-less `localhost` placeholder).
+- Migration lock (EF Core 9+), verified against Npgsql EF 10.0.4 and PostgreSQL 18.6: `MigrateAsync`
+  runs `LOCK TABLE messaging."__EFMigrationsHistory" IN ACCESS EXCLUSIVE MODE` in its transaction, and
+  two contexts migrating the same database together apply each migration once
+  (`ConcurrentMigrationTests`).
+- `CotejoDbContext` keeps its single `DbContextOptions<CotejoDbContext>` constructor (pooling note of
+  task #10). Provider options shared by `AddData`, the design-time factory and the tests (today only
+  the migrations history table `messaging."__EFMigrationsHistory"`) live in
+  `CotejoDbContextOptions.ConfigureNpgsql`; `AddData` passes them through the Aspire
+  `configureDbContextOptions` callback, which keeps the Aspire retrying execution strategy.

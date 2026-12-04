@@ -250,6 +250,15 @@ Both tables live in the PostgreSQL schema **`messaging`** (ADR-0006 section 7), 
   OpenTelemetry trace in the relay), `processed_at` (`timestamptz`, nullable), `attempts` (int),
   `last_error` (text, nullable). A partial index on `id` where `processed_at IS NULL` serves the
   claim query.
+
+  Implementation note (task #28, does not change the decision): the column list above is
+  indicative. The shape actually created by the first migration is the one of task #28
+  (`OutboxMessageConfiguration` in `Cotejo.Data.Messaging`): `id`, `tenant_id`, `aggregate_type`,
+  `aggregate_id`, `type`, `payload` (`jsonb`), `traceparent`, `created_at`, `processed_at`,
+  `attempts` (default `0`), `next_attempt_at` (not null, default `now()`), `last_error`, `dead_at`,
+  with the partial index `ix_outbox_messages_next_attempt_at` on `(next_attempt_at)` where
+  `processed_at IS NULL AND dead_at IS NULL`. The relay task adapts the claim query of section 5
+  accordingly.
 - **Consumer idempotency** (e.g. `messaging.processed_messages`): `message_id` (uuid), `consumer`
   (text, the stable consumer name), `processed_at` (`timestamptz`); primary key
   `(message_id, consumer)`. No foreign key to the outbox, so outbox rows can be cleaned up
@@ -332,6 +341,12 @@ Not every domain event becomes an integration event; only those a module chooses
   migration task).
 - A separate migration worker project (the Aspire "migration service" pattern) is not used: it would
   add a project to the configured layout.
+
+Implementation note (task #28, does not change the decision): migrations live in
+`src/Cotejo.Data/Migrations/` (namespace `Cotejo.Data.Migrations`); the migrations history table is
+`messaging."__EFMigrationsHistory"`; the design-time factory is `CotejoDesignTimeDbContextFactory`;
+the Design package version and the Npgsql migration lock are verified and recorded in the ADR-0005
+implementation note of task #28.
 
 ## Alternatives considered
 

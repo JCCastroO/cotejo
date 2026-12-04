@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -42,6 +44,23 @@ public sealed class DependencyInjectionTests
         var context = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
         context.Database.ProviderName.Should().Be("Npgsql.EntityFrameworkCore.PostgreSQL");
         context.Database.GetConnectionString().Should().Be(ConnectionString);
+    }
+
+    [Fact]
+    public void AddData_keeps_the_migrations_history_in_schema_messaging_and_the_Aspire_retries()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+        var relational = RelationalOptionsExtension.Extract(context.GetService<IDbContextOptions>());
+        relational.MigrationsHistoryTableSchema.Should().Be(CotejoDbContextOptions.MigrationsHistorySchema);
+        relational.MigrationsHistoryTableName.Should().Be(CotejoDbContextOptions.MigrationsHistoryTable);
+        context.Database.GetConnectionString().Should().Be(ConnectionString);
+        context.Database.CreateExecutionStrategy().RetriesOnFailure.Should().BeTrue();
     }
 
     [Fact]
