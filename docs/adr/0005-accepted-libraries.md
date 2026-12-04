@@ -103,3 +103,24 @@ Added by task CU-wdx6zfcya9 (does not change the decision above).
     `using NSubstitute;`. No project under `src/` references them.
 - net10 support confirmed by building and testing the solution on `net10.0`; each unit test
   project has one smoke test using a substitute (`TestingToolsSmokeTests`).
+
+Added by task #11 (does not change the decision above).
+
+- Testcontainers packages, checked on nuget.org on 2026-12-04 (latest stable):
+  - `Testcontainers.PostgreSql` 4.17.0 (published 2026-11-16), MIT. Targets `net10.0`, `net9.0`,
+    `net8.0` and `netstandard2.0/2.1`; depends on `Testcontainers` 4.17.0 (MIT), which brings
+    `Docker.DotNet.Enhanced`, `SSH.NET` and `SharpZipLib`.
+  - Version pinned in `Directory.Packages.props`; referenced only by
+    `Cotejo.Data.IntegrationTests`. `Testcontainers.Xunit` is not used: it targets xUnit v3 and the
+    test projects run xUnit v2.
+- `Npgsql` 10.0.4 (PostgreSQL licence), pinned centrally and referenced only by
+  `Cotejo.Data.IntegrationTests` for the `SELECT 1` smoke test. The 10.x line is used to stay on
+  `Microsoft.Extensions.*` 10.x (Npgsql 11 depends on 11.x). This ADR does not list Npgsql; it
+  is the PostgreSQL driver implied by the EF Core + PostgreSQL stack and will come in through
+  `Npgsql.EntityFrameworkCore.PostgreSQL` when `Cotejo.Data` gets its DbContext.
+- Image pinned to `docker.io/library/postgres:18.6`, the default tag of
+  `Aspire.Hosting.PostgreSQL` 17.0.1 used by the AppHost (read from the package). Bump both together.
+- `PostgreSqlFixture` (collection fixture `PostgreSqlCollection`) starts one container for the
+  Data integration tests. Startup runs through `DockerGuard`, which turns a missing Docker endpoint
+  (`DockerUnavailableException`) or a startup longer than 3 minutes into a
+  `DockerNotAvailableException` whose message starts with "Docker is not available".
