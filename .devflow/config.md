@@ -8,8 +8,8 @@
 
 ## Task manager
 
-- Tool: `clickup`
-- Location: `https://app.clickup.com/9013462955/v/li/1000460000026690`
+- Tool: `github-issues`
+- Location: `JCCastroO/cotejo`
 - Status mapping:
   - Backlog: Backlog
   - Ready: Ready
