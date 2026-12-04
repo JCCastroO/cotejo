@@ -69,3 +69,16 @@ Accepted on: 2026-12-03 by João Carlos de Castro Oliveira — option chosen: Aw
 - Which option is chosen.
 - Exact package ID/version and net10 support of the chosen library, verified on nuget.org.
 - Shouldly's exact licence, if Shouldly is chosen.
+
+## Implementation notes
+
+Added by task CU-wdx6zfcya9 (does not change the decision above).
+
+- `AwesomeAssertions` 9.6.0 (published 2026-08-20), checked on nuget.org on 2026-12-04 (latest
+  stable), Apache-2.0. Targets `net8.0`, `net6.0`, `netstandard2.0/2.1` and `net47`, so it runs on
+  `net10.0`; no dependencies on `net8.0`.
+- Version pinned in `Directory.Packages.props`. Referenced by the two unit test projects and the
+  four integration test projects under `test/`, each with a global `using AwesomeAssertions;`.
+  No project under `src/` references it, and `FluentAssertions` is not referenced anywhere.
+- `dotnet restore` shows no licence warnings; net10 support confirmed by building and testing the
+  solution on `net10.0`.

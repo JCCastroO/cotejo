@@ -88,4 +88,18 @@ Added by task CU-wdx6zfcya7 (does not change the decision above).
   only validators declared in the Application assembly are registered, with the library's
   default scoped lifetime (matches the scoped mediator).
 - The validation pipeline behaviour that turns failures into `Error` values is a follow-up task.
-- NSubstitute and Testcontainers are not installed yet.
+- Testcontainers is not installed yet.
+
+Added by task CU-wdx6zfcya9 (does not change the decision above).
+
+- NSubstitute packages, checked on nuget.org on 2026-12-04 (latest stable):
+  - `NSubstitute` 6.2.0 (published 2026-08-11), BSD-3-Clause. Targets `net8.0` and
+    `netstandard2.0`, so it runs on `net10.0`; depends on `Castle.Core` 5.1.1 (Apache-2.0).
+  - `NSubstitute.Analyzers.CSharp` 1.0.17 (published 2024-02-11), MIT (licence file in the
+    package). Roslyn analyzer (`developmentDependency`), targets `netstandard2.0`; referenced
+    with `PrivateAssets=all` so it never flows to other projects.
+  - Versions pinned in `Directory.Packages.props`; both packages referenced only by
+    `Cotejo.Domain.UnitTests` and `Cotejo.Application.UnitTests`, which also get a global
+    `using NSubstitute;`. No project under `src/` references them.
+- net10 support confirmed by building and testing the solution on `net10.0`; each unit test
+  project has one smoke test using a substitute (`TestingToolsSmokeTests`).
