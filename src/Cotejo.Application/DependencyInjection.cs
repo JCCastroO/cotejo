@@ -1,3 +1,11 @@
+using Cotejo.Application.Audit;
+using Cotejo.Application.Closing;
+using Cotejo.Application.Contracts;
+using Cotejo.Application.Ingestion;
+using Cotejo.Application.Insights;
+using Cotejo.Application.Ledger;
+using Cotejo.Application.Reconciliation;
+using Cotejo.Application.Tenancy;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,6 +22,9 @@ public static class DependencyInjection
     /// handlers and notifications at compile time and generates the registrations.
     /// Also registers every FluentValidation validator declared in this assembly (ADR-0005),
     /// with the library's default scoped lifetime.
+    /// Then calls each module's registration (ADR-0006), which adds the module's
+    /// <see cref="Modules.ModuleDescriptor"/> to the module catalogue. Module registrations never
+    /// call <c>AddMediator</c>: the single call here already covers every module's handlers.
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
@@ -26,6 +37,16 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+
+        services
+            .AddTenancy()
+            .AddContracts()
+            .AddIngestion()
+            .AddLedger()
+            .AddReconciliation()
+            .AddClosing()
+            .AddInsights()
+            .AddAudit();
 
         return services;
     }

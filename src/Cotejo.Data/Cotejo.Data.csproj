@@ -11,6 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Cotejo.Application\Cotejo.Application.csproj" />
     <ProjectReference Include="..\Cotejo.Domain\Cotejo.Domain.csproj" />
   </ItemGroup>
 
