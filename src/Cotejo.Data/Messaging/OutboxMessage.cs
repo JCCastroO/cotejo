@@ -6,8 +6,8 @@ namespace Cotejo.Data.Messaging;
 /// relay. A Data persistence type, not a Domain entity; mapped by <see cref="OutboxMessageConfiguration"/>.
 /// </summary>
 /// <remarks>
-/// <see cref="Attempts"/> and <see cref="NextAttemptAt"/> are filled by database defaults (<c>0</c> and
-/// <c>now()</c>) when the row is inserted, so a new message is due immediately.
+/// <see cref="Attempts"/> is filled by its database default (<c>0</c>) when the row is inserted, and so is
+/// <see cref="NextAttemptAt"/> (<c>now()</c>) when no <c>nextAttemptAt</c> is given, so a new message is due immediately.
 /// </remarks>
 public sealed class OutboxMessage
 {
@@ -19,6 +19,10 @@ public sealed class OutboxMessage
     /// <param name="payload">The System.Text.Json payload, stored as <c>jsonb</c>.</param>
     /// <param name="traceParent">W3C <c>traceparent</c> of the producing activity, if any.</param>
     /// <param name="createdAt">When the message was enqueued.</param>
+    /// <param name="nextAttemptAt">
+    /// Earliest time the relay may try the message; <see langword="default"/> (the EF Core sentinel) leaves it to the database
+    /// default <c>now()</c>. <see cref="OutboxWriter"/> sets it to <paramref name="createdAt"/>.
+    /// </param>
     public OutboxMessage(
         Guid id,
         Guid tenantId,
@@ -27,7 +31,8 @@ public sealed class OutboxMessage
         string type,
         string payload,
         string? traceParent,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        DateTimeOffset nextAttemptAt = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(aggregateType);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
@@ -41,6 +46,7 @@ public sealed class OutboxMessage
         Payload = payload;
         TraceParent = traceParent;
         CreatedAt = createdAt;
+        NextAttemptAt = nextAttemptAt;
     }
 
     public Guid Id { get; private set; }

@@ -1,3 +1,6 @@
+using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Data.IntegrationTests.Messaging.Fixtures;
+using Cotejo.Data.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -73,5 +76,49 @@ public sealed class DependencyInjectionTests
         using var provider = builder.Services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         options.Registrations.Select(registration => registration.Name).Should().Contain(nameof(CotejoDbContext));
+    }
+
+    [Fact]
+    public void AddData_registers_OutboxWriter_as_the_scoped_IOutbox()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+
+        var descriptor = builder.Services.Should().ContainSingle(d => d.ServiceType == typeof(IOutbox)).Subject;
+        descriptor.Lifetime.Should().Be(ServiceLifetime.Scoped);
+        descriptor.ImplementationType.Should().Be<OutboxWriter>();
+        using var provider = builder.Services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var scope = provider.CreateScope();
+        var outbox = scope.ServiceProvider.GetRequiredService<IOutbox>();
+        outbox.Should().BeOfType<OutboxWriter>();
+        scope.ServiceProvider.GetRequiredService<IOutbox>().Should().BeSameAs(outbox);
+    }
+
+    [Fact]
+    public void AddData_shares_the_single_integration_event_registry_and_adds_the_system_clock()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+        builder.Services.AddIntegrationEventRegistry();
+
+        builder.Services.Count(d => d.ServiceType == typeof(IntegrationEventRegistry)).Should().Be(1);
+        using var provider = builder.Services.BuildServiceProvider();
+        provider.GetRequiredService<TimeProvider>().Should().BeSameAs(TimeProvider.System);
+    }
+
+    [Fact]
+    public void AddData_keeps_a_TimeProvider_registered_before_it()
+    {
+        var builder = CreateBuilder();
+        var clock = new FixedTimeProvider(DateTimeOffset.UnixEpoch);
+        builder.Services.AddSingleton<TimeProvider>(clock);
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        provider.GetRequiredService<TimeProvider>().Should().BeSameAs(clock);
     }
 }
