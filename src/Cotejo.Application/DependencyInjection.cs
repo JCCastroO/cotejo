@@ -1,3 +1,4 @@
+using Cotejo.Application.Abstractions.Messaging;
 using Cotejo.Application.Audit;
 using Cotejo.Application.Closing;
 using Cotejo.Application.Contracts;
@@ -25,6 +26,8 @@ public static class DependencyInjection
     /// Then calls each module's registration (ADR-0006), which adds the module's
     /// <see cref="Modules.ModuleDescriptor"/> to the module catalogue. Module registrations never
     /// call <c>AddMediator</c>: the single call here already covers every module's handlers.
+    /// The single <see cref="IntegrationEventRegistry"/> (ADR-0008) is added before the modules, which
+    /// register their integration events in it with <c>AddIntegrationEvent</c>.
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
@@ -37,6 +40,8 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+
+        services.AddIntegrationEventRegistry();
 
         services
             .AddTenancy()
