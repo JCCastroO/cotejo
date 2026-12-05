@@ -227,3 +227,8 @@ Added by task #28 (does not change the decision above).
   the migrations history table `messaging."__EFMigrationsHistory"`) live in
   `CotejoDbContextOptions.ConfigureNpgsql`; `AddData` passes them through the Aspire
   `configureDbContextOptions` callback, which keeps the Aspire retrying execution strategy.
+
+Added by task #53 (does not change the decision above).
+
+- API documentation packages (`Microsoft.AspNetCore.OpenApi`, `Swashbuckle.AspNetCore.SwaggerUI`) are
+  decided in ADR-0009, not here; they are referenced only by `Cotejo.Api`.
