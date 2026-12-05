@@ -110,6 +110,49 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
+    public void AddData_registers_PostgresOutboxRelay_as_the_singleton_IOutboxRelay_with_a_default_batch_of_20()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+
+        var descriptor = builder.Services.Should().ContainSingle(d => d.ServiceType == typeof(IOutboxRelay)).Subject;
+        descriptor.Lifetime.Should().Be(ServiceLifetime.Singleton);
+        descriptor.ImplementationType.Should().Be<PostgresOutboxRelay>();
+        using var provider = builder.Services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        provider.GetRequiredService<IOutboxRelay>().Should().BeOfType<PostgresOutboxRelay>();
+        provider.GetRequiredService<IOptions<OutboxRelayOptions>>().Value.BatchSize.Should().Be(20);
+    }
+
+    [Fact]
+    public void AddData_binds_the_relay_batch_size_from_Outbox_Relay()
+    {
+        var builder = CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Outbox:Relay:BatchSize"] = "7" });
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        provider.GetRequiredService<IOptions<OutboxRelayOptions>>().Value.BatchSize.Should().Be(7);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void AddData_rejects_a_relay_batch_size_that_is_not_positive(string batchSize)
+    {
+        var builder = CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Outbox:Relay:BatchSize"] = batchSize });
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        var act = () => provider.GetRequiredService<IOptions<OutboxRelayOptions>>().Value;
+        act.Should().Throw<OptionsValidationException>().WithMessage("*BatchSize must be positive*");
+    }
+
+    [Fact]
     public void AddData_keeps_a_TimeProvider_registered_before_it()
     {
         var builder = CreateBuilder();

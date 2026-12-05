@@ -36,6 +36,11 @@ public static class DependencyInjection
     /// scoped context, with the singletons it needs: the shared <see cref="IntegrationEventRegistry"/>
     /// (the same instance <c>AddApplication()</c> uses) and <see cref="TimeProvider.System"/> unless a
     /// <see cref="TimeProvider"/> is already registered.
+    /// Registers the singleton <see cref="IOutboxRelay"/> (<see cref="PostgresOutboxRelay"/>, ADR-0008
+    /// section 3) with its <see cref="OutboxRelayOptions"/> bound from <c>Outbox:Relay</c>. Nothing calls
+    /// it here: running it in the background is the hosted service's job; tests may call it directly.
+    /// The relay uses the shared <see cref="IIntegrationEventDispatcher"/> (the same singleton
+    /// <c>AddApplication()</c> registers; added here if missing).
     /// </summary>
     public static IHostApplicationBuilder AddData(this IHostApplicationBuilder builder)
     {
@@ -48,6 +53,14 @@ public static class DependencyInjection
         builder.Services.AddIntegrationEventRegistry();
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IOutbox, OutboxWriter>();
+
+        builder.Services.AddOptions<OutboxRelayOptions>()
+            .Bind(builder.Configuration.GetSection(OutboxRelayOptions.SectionName))
+            .Validate(
+                options => options.BatchSize > 0,
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BatchSize)} must be positive.");
+        builder.Services.AddIntegrationEventDispatcher();
+        builder.Services.TryAddSingleton<IOutboxRelay, PostgresOutboxRelay>();
 
         builder.Services
             .AddTenancyData()
