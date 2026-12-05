@@ -8,7 +8,8 @@ namespace Cotejo.Application.Abstractions.Messaging;
 public interface IIntegrationEventDispatcher
 {
     /// <summary>
-    /// Runs every <see cref="IIntegrationEventHandler{TEvent}"/> registered for the runtime type of
+    /// Runs every <see cref="IIntegrationEventHandler{TEvent}"/> registered with
+    /// <c>AddIntegrationEventHandler</c> for the runtime type of
     /// <paramref name="integrationEvent"/>, sequentially, each in its own DI scope.
     /// </summary>
     /// <param name="integrationEvent">The event; its runtime type selects the handlers.</param>

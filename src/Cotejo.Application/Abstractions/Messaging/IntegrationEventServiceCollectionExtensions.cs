@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cotejo.Application.Abstractions.Messaging;
 
@@ -25,17 +26,42 @@ public static class IntegrationEventServiceCollectionExtensions
     /// <summary>
     /// Adds the <see cref="IIntegrationEventDispatcher"/> as a singleton <see cref="IntegrationEventDispatcher"/>
     /// if the collection has none yet. It creates its own scope per handler, so it does not depend on a
-    /// scope itself. Called by <c>AddApplication()</c>; safe to call more than once.
+    /// scope itself. Also adds the <see cref="IntegrationEventHandlerRegistry"/> it reads. Called by
+    /// <c>AddApplication()</c>; safe to call more than once.
     /// </summary>
     public static IServiceCollection AddIntegrationEventDispatcher(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        GetOrAddInstance<IntegrationEventHandlerRegistry>(services, nameof(AddIntegrationEventHandler));
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(IIntegrationEventDispatcher)))
         {
             services.AddSingleton<IIntegrationEventDispatcher, IntegrationEventDispatcher>();
         }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <typeparamref name="THandler"/> as a consumer of <typeparamref name="TEvent"/>: adds it
+    /// to the <see cref="IntegrationEventHandlerRegistry"/> (adding the registry if needed) and registers
+    /// it scoped under its concrete type, so the dispatcher resolves exactly this handler in its scope.
+    /// A handler class that consumes several events is registered once per event.
+    /// </summary>
+    /// <remarks>
+    /// This is the only way to register a handler the dispatcher runs: a handler registered only as
+    /// <c>IIntegrationEventHandler&lt;TEvent&gt;</c> through plain DI is not dispatched.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The handler is already registered for the event.</exception>
+    public static IServiceCollection AddIntegrationEventHandler<TEvent, THandler>(this IServiceCollection services)
+        where TEvent : IIntegrationEvent
+        where THandler : class, IIntegrationEventHandler<TEvent>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        GetOrAddInstance<IntegrationEventHandlerRegistry>(services, nameof(AddIntegrationEventHandler))
+            .Register<TEvent, THandler>();
+        services.TryAddScoped<THandler>();
         return services;
     }
 
@@ -67,6 +93,23 @@ public static class IntegrationEventServiceCollectionExtensions
         }
 
         var registry = new IntegrationEventRegistry();
+        services.AddSingleton(registry);
+        return registry;
+    }
+
+    private static TRegistry GetOrAddInstance<TRegistry>(IServiceCollection services, string registeringMethod)
+        where TRegistry : class, new()
+    {
+        var existing = services.LastOrDefault(descriptor => descriptor.ServiceType == typeof(TRegistry));
+        if (existing is not null)
+        {
+            return existing.ImplementationInstance as TRegistry
+                ?? throw new InvalidOperationException(
+                    $"{typeof(TRegistry).Name} must be registered as an instance through "
+                    + $"{nameof(AddIntegrationEventDispatcher)} or {registeringMethod}.");
+        }
+
+        var registry = new TRegistry();
         services.AddSingleton(registry);
         return registry;
     }

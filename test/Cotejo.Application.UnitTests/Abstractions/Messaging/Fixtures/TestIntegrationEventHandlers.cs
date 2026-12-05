@@ -144,3 +144,66 @@ public sealed class ChargeCancelledHandler(DispatchJournal journal, ScopeProbe s
 
     public override string ConsumerName => Name;
 }
+
+/// <summary>Counts its constructions, to prove a scope builds only the handler it runs.</summary>
+public sealed class CountingChargeHandler : RecordingHandler<TestChargeRecorded>
+{
+    private static int _constructions;
+
+    public CountingChargeHandler(DispatchJournal journal, ScopeProbe scope)
+        : base(journal, scope) => Interlocked.Increment(ref _constructions);
+
+    public const string Name = "insights.counting-charge";
+
+    public static int Constructions => Volatile.Read(ref _constructions);
+
+    public override string ConsumerName => Name;
+
+    public static void ResetConstructions() => Interlocked.Exchange(ref _constructions, 0);
+}
+
+/// <summary>A scoped dependency whose disposal throws.</summary>
+public sealed class DisposeFailingDependency : IDisposable
+{
+    public const string Message = "disposing the dependency failed";
+
+    public void Dispose() => throw new InvalidOperationException(Message);
+}
+
+/// <summary>Succeeds, but its scope's disposal throws.</summary>
+public sealed class DisposeFailingChargeHandler(DispatchJournal journal, ScopeProbe scope, DisposeFailingDependency dependency)
+    : RecordingHandler<TestChargeRecorded>(journal, scope)
+{
+    public const string Name = "audit.dispose-failing-charge";
+
+    public DisposeFailingDependency Dependency { get; } = dependency;
+
+    public override string ConsumerName => Name;
+}
+
+/// <summary>Throws, and its scope's disposal throws too.</summary>
+public sealed class ThrowingDisposeFailingChargeHandler(DispatchJournal journal, ScopeProbe scope, DisposeFailingDependency dependency)
+    : RecordingHandler<TestChargeRecorded>(journal, scope)
+{
+    public const string Name = "audit.throwing-dispose-failing-charge";
+    public const string Message = "the handler failed before disposal";
+
+    public DisposeFailingDependency Dependency { get; } = dependency;
+
+    public override string ConsumerName => Name;
+
+    protected override ValueTask<Result> Handle(CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(Message);
+}
+
+/// <summary>One class handling two event types.</summary>
+public sealed class TwoEventsHandler : IIntegrationEventHandler<TestChargeRecorded>, IIntegrationEventHandler<TestChargeCancelled>
+{
+    public string ConsumerName => "reconciliation.two-events";
+
+    public ValueTask<Result> HandleAsync(TestChargeRecorded integrationEvent, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Result.Success());
+
+    public ValueTask<Result> HandleAsync(TestChargeCancelled integrationEvent, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Result.Success());
+}

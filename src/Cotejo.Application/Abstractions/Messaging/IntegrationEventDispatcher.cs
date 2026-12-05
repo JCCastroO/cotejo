@@ -12,20 +12,23 @@ namespace Cotejo.Application.Abstractions.Messaging;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Handler <i>i</i> runs in scope <i>i</i>: the scope resolves the registered handlers and runs only the
-/// one at index <i>i</i>, then is disposed. The other handlers are therefore constructed in that scope
-/// but never run, so handler constructors must stay cheap and free of side effects (only store their
-/// dependencies).
+/// Handlers come from the <see cref="IntegrationEventHandlerRegistry"/>, filled by
+/// <see cref="IntegrationEventServiceCollectionExtensions.AddIntegrationEventHandler{TEvent, THandler}"/>.
+/// Each scope resolves exactly one handler by its concrete type, so a handler that cannot be
+/// constructed fails only its own delivery. A handler registered only as
+/// <c>IIntegrationEventHandler&lt;TEvent&gt;</c> through plain DI is not dispatched.
 /// </para>
 /// <para>
 /// Failures are results, never exceptions: a handler that throws, returns a failed
-/// <see cref="Result"/> or cannot be resolved is reported as a failed
-/// <see cref="IntegrationEventHandlerResult"/> and the next handler still runs. The caller (the relay)
+/// <see cref="Result"/>, cannot be resolved, or whose scope throws while being disposed is reported as
+/// a failed <see cref="IntegrationEventHandlerResult"/> and the next handler still runs. When a handler
+/// has already failed, a disposal error does not replace that first cause. The caller (the relay)
 /// logs the failures and keeps the event pending, so it is delivered again.
 /// </para>
 /// <para>
 /// Cancellation of the dispatch token propagates as <see cref="OperationCanceledException"/> and stops
-/// the remaining handlers: it is the caller stopping (e.g. host shutdown), not a handler failure. An
+/// the remaining handlers: it is the caller stopping (e.g. host shutdown), not a handler failure. The
+/// scope is still disposed; a disposal error at that point is dropped so the cancellation wins. An
 /// <see cref="OperationCanceledException"/> thrown while the dispatch token is not cancelled (e.g. a
 /// handler's own timeout) is a handler failure.
 /// </para>
@@ -34,11 +37,21 @@ namespace Cotejo.Application.Abstractions.Messaging;
 /// idempotency guard keyed by <see cref="IIntegrationEvent.EventId"/> and the consumer name.
 /// </para>
 /// </remarks>
-public sealed class IntegrationEventDispatcher(IServiceScopeFactory scopeFactory) : IIntegrationEventDispatcher
+public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
 {
     private static readonly ConcurrentDictionary<Type, HandlerInvoker> Invokers = new();
 
-    private readonly IServiceScopeFactory _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IntegrationEventHandlerRegistry _handlers;
+
+    /// <summary>Creates the dispatcher.</summary>
+    public IntegrationEventDispatcher(IServiceScopeFactory scopeFactory, IntegrationEventHandlerRegistry handlers)
+    {
+        ArgumentNullException.ThrowIfNull(scopeFactory);
+        ArgumentNullException.ThrowIfNull(handlers);
+        _scopeFactory = scopeFactory;
+        _handlers = handlers;
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<IntegrationEventHandlerResult>> DispatchAsync(
@@ -47,56 +60,70 @@ public sealed class IntegrationEventDispatcher(IServiceScopeFactory scopeFactory
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
 
-        var invoker = Invokers.GetOrAdd(integrationEvent.GetType(), HandlerInvoker.Create);
-        var results = new List<IntegrationEventHandlerResult>();
+        var eventType = integrationEvent.GetType();
+        var handlerTypes = _handlers.GetHandlerTypes(eventType);
+        if (handlerTypes.Count == 0)
+        {
+            return [];
+        }
 
-        // The handler count is known only once the first scope has resolved them.
-        for (int index = 0, count = 1; index < count; index++)
+        var invoker = Invokers.GetOrAdd(eventType, HandlerInvoker.Create);
+        var results = new List<IntegrationEventHandlerResult>(handlerTypes.Count);
+        foreach (var handlerType in handlerTypes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            var scope = _scopeFactory.CreateAsyncScope();
-            await using (scope.ConfigureAwait(false))
-            {
-                object[] handlers;
-                try
-                {
-                    handlers = scope.ServiceProvider.GetServices(invoker.HandlerServiceType).OfType<object>().ToArray();
-                }
-                catch (Exception exception)
-                {
-                    // A handler whose construction fails: report it in place of the handler at this index.
-                    results.Add(IntegrationEventHandlerResult.Failure(invoker.HandlerServiceType, null, exception));
-                    continue;
-                }
-
-                if (index == 0)
-                {
-                    count = handlers.Length;
-                }
-
-                if (index >= handlers.Length)
-                {
-                    break;
-                }
-
-                results.Add(await RunAsync(invoker, handlers[index], integrationEvent, cancellationToken).ConfigureAwait(false));
-            }
+            results.Add(await RunInOwnScopeAsync(invoker, handlerType, integrationEvent, cancellationToken).ConfigureAwait(false));
         }
 
         return results;
     }
 
-    private static async Task<IntegrationEventHandlerResult> RunAsync(
+    private async Task<IntegrationEventHandlerResult> RunInOwnScopeAsync(
         HandlerInvoker invoker,
-        object handler,
+        Type handlerType,
         IIntegrationEvent integrationEvent,
         CancellationToken cancellationToken)
     {
-        var handlerType = handler.GetType();
+        var scope = _scopeFactory.CreateAsyncScope();
+        IntegrationEventHandlerResult result;
+        try
+        {
+            result = await RunAsync(invoker, scope.ServiceProvider, handlerType, integrationEvent, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // Only the caller's cancellation gets here (RunAsync turns everything else into a result).
+            await DisposeIgnoringErrorsAsync(scope).ConfigureAwait(false);
+            throw;
+        }
+
+        try
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            if (result.IsSuccess)
+            {
+                result = IntegrationEventHandlerResult.Failure(handlerType, result.ConsumerName, exception);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task<IntegrationEventHandlerResult> RunAsync(
+        HandlerInvoker invoker,
+        IServiceProvider services,
+        Type handlerType,
+        IIntegrationEvent integrationEvent,
+        CancellationToken cancellationToken)
+    {
         string? consumerName = null;
         try
         {
+            var handler = services.GetRequiredService(handlerType);
             consumerName = invoker.ConsumerName(handler);
             var result = await invoker.HandleAsync(handler, integrationEvent, cancellationToken).ConfigureAwait(false);
 
@@ -114,11 +141,22 @@ public sealed class IntegrationEventDispatcher(IServiceScopeFactory scopeFactory
         }
     }
 
+    private static async ValueTask DisposeIgnoringErrorsAsync(AsyncServiceScope scope)
+    {
+        try
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The caller's cancellation is already propagating; it takes precedence.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
     /// <summary>Calls the generic handler interface for one event type without reflection at call time.</summary>
     private abstract class HandlerInvoker
     {
-        public abstract Type HandlerServiceType { get; }
-
         public static HandlerInvoker Create(Type eventType) =>
             (HandlerInvoker)Activator.CreateInstance(typeof(HandlerInvoker<>).MakeGenericType(eventType))!;
 
@@ -130,8 +168,6 @@ public sealed class IntegrationEventDispatcher(IServiceScopeFactory scopeFactory
     private sealed class HandlerInvoker<TEvent> : HandlerInvoker
         where TEvent : IIntegrationEvent
     {
-        public override Type HandlerServiceType => typeof(IIntegrationEventHandler<TEvent>);
-
         public override string ConsumerName(object handler) => ((IIntegrationEventHandler<TEvent>)handler).ConsumerName;
 
         public override ValueTask<Result> HandleAsync(object handler, IIntegrationEvent integrationEvent, CancellationToken cancellationToken) =>

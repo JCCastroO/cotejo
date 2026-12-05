@@ -14,10 +14,7 @@ public sealed record IntegrationEventHandlerResult
         Exception = exception;
     }
 
-    /// <summary>
-    /// The concrete handler type, or the handler service type
-    /// (<c>IIntegrationEventHandler&lt;TEvent&gt;</c>) when the handler could not be resolved.
-    /// </summary>
+    /// <summary>The concrete handler type, as registered with <c>AddIntegrationEventHandler</c>.</summary>
     public Type HandlerType { get; }
 
     /// <summary>The handler's stable consumer name; <see langword="null"/> when the handler could not be resolved.</summary>
