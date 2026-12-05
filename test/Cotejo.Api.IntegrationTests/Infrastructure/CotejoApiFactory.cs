@@ -23,9 +23,16 @@ public sealed class CotejoApiFactory(IReadOnlyDictionary<string, string> connect
     /// </summary>
     public const string OutboxRelayEnabled = "false";
 
+    /// <summary>
+    /// <c>Database:SeedOnStartup</c> for the hosted Api: off explicitly, because the factory runs as
+    /// Development and <c>appsettings.Development.json</c> turns seeding on (ADR-0008 section 9).
+    /// </summary>
+    public const string DatabaseSeedOnStartup = "false";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(EnvironmentName);
+        builder.UseSetting("Database:SeedOnStartup", DatabaseSeedOnStartup);
         builder.UseSetting("Outbox:Relay:Enabled", OutboxRelayEnabled);
 
         // UseSetting (not ConfigureAppConfiguration) so the values are visible while Program.cs

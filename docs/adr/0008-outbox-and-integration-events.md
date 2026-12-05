@@ -413,6 +413,31 @@ applying. Concurrent runs are serialized by a PostgreSQL session advisory lock t
 (added by task #55, in `DependencyInjection`). Migration bundles and SQL scripts do not take the advisory
 lock; the deployment step must not run them concurrently.
 
+Amendment (Development seed data, task #56). `ApplyCotejoMigrationsAsync` also seeds Development data after
+a successful `MigrateCotejoDatabaseAsync`. It seeds only when the host environment is Development,
+`Database:MigrateOnStartup` is `true` and `Database:SeedOnStartup` is `true` (a missing key means `false`).
+`appsettings.Development.json` sets both; the Api integration-test factory sets `SeedOnStartup` to `false`
+explicitly.
+
+Seeding goes through the internal seam `IDevelopmentSeeder` in `Cotejo.Data.Seeding`, which references no
+module namespace. All registered seeders run, each in its own transaction inside
+`Database.CreateExecutionStrategy()`, inserting fixed-id rows with `INSERT ... ON CONFLICT DO NOTHING`.
+Re-runs and concurrent instances are therefore no-ops, and the advisory lock isn't needed.
+
+The technical seeder lives in `Cotejo.Data.Messaging`. It writes outbox rows (processed, dead-lettered, and
+pending with a far-future `next_attempt_at`) with `devseed.*` event types unknown to the registry, and
+`processed_integration_events` rows with `devseed.*` consumer names. A seeded row can never be claimed or
+dispatched, and can never suppress a real delivery.
+
+Module seeders live in `Cotejo.Data.<Module>` and are registered by that module's `Add<Module>Data()`. Each
+writes only its own schema, event names and consumer names, and never adds due-pending outbox rows.
+
+Rejected:
+
+- EF `HasData`: the seed data would reach every environment through migrations.
+- EF `UseSeeding`/`UseAsyncSeeding`: these fire on every migrate call, including in test fixtures.
+- A seed CLI or a worker project: this changes the layout (ADR-0008 §9).
+
 ## Alternatives considered
 
 - **Mediator notifications for integration events**: no code to write, but `ForeachAwaitPublisher`
