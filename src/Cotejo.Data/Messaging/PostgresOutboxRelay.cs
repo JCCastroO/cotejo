@@ -253,11 +253,13 @@ public sealed partial class PostgresOutboxRelay(
     }
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxMessageUndeliverable,
         Level = LogLevel.Error,
         Message = "Outbox message {EventId} of type {EventType} cannot be delivered and is dead-lettered: {ErrorCode} {ErrorMessage}")]
     private partial void LogUndeliverable(Guid eventId, string eventType, string errorCode, string errorMessage);
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxHandlerFailed,
         Level = LogLevel.Warning,
         Message = "Handler {ConsumerName} ({HandlerType}) failed on outbox message {EventId} of type {EventType}; the message stays unprocessed: {ErrorMessage}")]
     private partial void LogHandlerFailed(
@@ -269,16 +271,19 @@ public sealed partial class PostgresOutboxRelay(
         string? errorMessage);
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxMessageDeadLettered,
         Level = LogLevel.Error,
         Message = "Outbox message {EventId} of type {EventType} failed {Attempts} attempt(s) and is dead-lettered")]
     private partial void LogDeadLettered(Guid eventId, string eventType, int attempts);
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxMessageProcessed,
         Level = LogLevel.Debug,
         Message = "Outbox message {EventId} of type {EventType} processed by {HandlerCount} handler(s)")]
     private partial void LogProcessed(Guid eventId, string eventType, int handlerCount);
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxMessageHandled,
         Level = LogLevel.Debug,
         Message = "Outbox message {EventId} of type {EventType} handled by {ConsumerName} ({HandlerType})")]
     private partial void LogHandled(Guid eventId, string eventType, string? consumerName, string? handlerType);

@@ -32,7 +32,7 @@
 - Test framework: `xUnit`
 - Build: `dotnet build`
 - Test: `dotnet test`
-- Lint/format: `none`
+- Lint/format: `Roslyn analyzers CA1848, CA2254 and CA1727 are enforced as errors for src/ projects through .editorconfig by dotnet build (ADR-0010); no formatter`
 
 ## Architecture
 
