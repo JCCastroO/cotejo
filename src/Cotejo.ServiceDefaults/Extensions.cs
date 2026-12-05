@@ -57,11 +57,13 @@ public static class Extensions
 
         // ADR-0010 section 10 (O5): inbound traceparent/tracestate/baggage never chooses or joins our trace.
         // Only the hosting instance in DI is replaced; DistributedContextPropagator.Current (outgoing HttpClient) is untouched.
-builder.Services.AddSingleton<DistributedContextPropagator>(
-           _ => new IgnoreInboundContextPropagator(DistributedContextPropagator.Current));
+        builder.Services.AddSingleton<DistributedContextPropagator>(
+            _ => new IgnoreInboundContextPropagator(DistributedContextPropagator.Current));
 
         // The OTel ASP.NET Core instrumentation extracts again with the OTel default propagator, so wrap that too
         // (once: the call can run per host in tests). Injection is delegated, so outgoing calls are unchanged.
+        // Process-wide: Propagators.DefaultTextMapPropagator.Extract is always a no-op. Message consumers that must join
+        // a producer's trace (e.g. Transport) parse traceparent explicitly, as the outbox does (ActivityContext.TryParse).
         if (Propagators.DefaultTextMapPropagator is not IgnoreInboundTextMapPropagator)
         {
             Sdk.SetDefaultTextMapPropagator(new IgnoreInboundTextMapPropagator(Propagators.DefaultTextMapPropagator));
