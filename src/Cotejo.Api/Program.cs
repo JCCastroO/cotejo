@@ -13,6 +13,9 @@ builder.AddData();
 builder.AddCache();
 builder.AddTransport();
 
+// Runs the outbox relay in the background only when Outbox:Relay:Enabled is true (ADR-0008 section 3).
+builder.AddOutboxRelay();
+
 builder.Services.AddApplication();
 
 var app = builder.Build();
