@@ -49,6 +49,7 @@ public sealed partial class PostgresOutboxRelay(
     IIntegrationEventDispatcher dispatcher,
     TimeProvider timeProvider,
     IOptions<OutboxRelayOptions> options,
+    OutboxMetrics metrics,
     ILogger<PostgresOutboxRelay> logger) : IOutboxRelay
 {
     /// <summary>The most characters stored in <c>last_error</c>; longer errors are truncated.</summary>
@@ -68,9 +69,17 @@ public sealed partial class PostgresOutboxRelay(
         var dbContext = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
         var strategy = dbContext.Database.CreateExecutionStrategy();
 
-        return await strategy.ExecuteAsync(
+        var claimed = await strategy.ExecuteAsync(
             token => ClaimAndDispatchAsync(dbContext, settings, token),
             cancellationToken).ConfigureAwait(false);
+
+        // One cheap COUNT per batch (served by the partial index on next_attempt_at, which covers exactly
+        // these rows), cached for the pending gauge. The gauge callback itself never queries.
+        var pending = await dbContext.Set<OutboxMessage>()
+            .CountAsync(row => row.ProcessedAt == null && row.DeadAt == null, cancellationToken)
+            .ConfigureAwait(false);
+        metrics.SetPending(pending);
+        return claimed;
     }
 
     private async Task<int> ClaimAndDispatchAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, CancellationToken cancellationToken)
@@ -129,12 +138,16 @@ public sealed partial class PostgresOutboxRelay(
     /// <returns><see langword="null"/> when every handler succeeded; otherwise why the delivery failed.</returns>
     private async Task<string?> DeliverInActivityAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, OutboxMessage message, CancellationToken cancellationToken)
     {
+        // Tag values come from the closed set of registered event names; a stored type outside it is "unknown".
+        var metricEventType = registry.TryGetType(message.Type, out _) ? message.Type : OutboxTelemetry.UnknownEventType;
         var deserialized = registry.Deserialize(message.Type, message.Payload);
         if (deserialized.IsFailure)
         {
             LogUndeliverable(message.Id, message.Type, deserialized.Error.Code, deserialized.Error.Message);
             var undeliverable = $"{deserialized.Error.Code}: {deserialized.Error.Message}";
             await DeadLetterAsync(dbContext, message, undeliverable, cancellationToken).ConfigureAwait(false);
+            metrics.RecordFailed(metricEventType);
+            metrics.RecordDeadLettered(metricEventType);
             return undeliverable;
         }
 
@@ -152,6 +165,7 @@ public sealed partial class PostgresOutboxRelay(
                 .Where(row => row.Id == message.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ProcessedAt, processedAt), cancellationToken)
                 .ConfigureAwait(false);
+            metrics.RecordPublished(metricEventType);
             LogProcessed(message.Id, message.Type, results.Count);
             return null;
         }
@@ -161,12 +175,14 @@ public sealed partial class PostgresOutboxRelay(
             LogHandlerFailed(failure.Exception, message.Id, message.Type, failure.ConsumerName, failure.HandlerType.FullName, failure.ErrorMessage);
         }
 
+        metrics.RecordFailed(metricEventType);
         var lastError = string.Join("; ", failures.Select(DescribeFailure));
         var attempts = message.Attempts + 1;
         if (attempts >= settings.MaxAttempts)
         {
             LogDeadLettered(message.Id, message.Type, attempts);
             await DeadLetterAsync(dbContext, message, lastError, cancellationToken).ConfigureAwait(false);
+            metrics.RecordDeadLettered(metricEventType);
             return lastError;
         }
 
