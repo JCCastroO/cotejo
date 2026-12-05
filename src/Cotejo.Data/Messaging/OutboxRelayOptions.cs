@@ -23,6 +23,22 @@ public sealed class OutboxRelayOptions
     /// <summary>The default <see cref="MaxRetryDelay"/>: 15 minutes.</summary>
     public static readonly TimeSpan DefaultMaxRetryDelay = TimeSpan.FromMinutes(15);
 
+    /// <summary>The default <see cref="PollingInterval"/>: 1 second.</summary>
+    public static readonly TimeSpan DefaultPollingInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Whether <see cref="DependencyInjection.AddOutboxRelay"/> registers <see cref="OutboxRelayHostedService"/>
+    /// (task #34). Read once, at registration; a missing key means <see langword="false"/>. Turn it on only
+    /// where consumers are idempotent and the database is migrated (ADR-0008 sections 3, 4 and 9).
+    /// </summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Time between two ticks of <see cref="OutboxRelayHostedService"/>; must be positive (task #34). A tick
+    /// claims batches until one is not full, so this bounds the latency of a quiet outbox, not throughput.
+    /// </summary>
+    public TimeSpan PollingInterval { get; set; } = DefaultPollingInterval;
+
     /// <summary>
     /// The most messages claimed per batch; must be positive. The claim transaction holds their row
     /// locks while every handler of the batch runs, so keep it small to bound lock duration
