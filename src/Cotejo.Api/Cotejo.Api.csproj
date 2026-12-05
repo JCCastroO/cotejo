@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cotejo.Api.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Cotejo.Application\Cotejo.Application.csproj" />
     <ProjectReference Include="..\Cotejo.Cache\Cotejo.Cache.csproj" />
     <ProjectReference Include="..\Cotejo.Data\Cotejo.Data.csproj" />
