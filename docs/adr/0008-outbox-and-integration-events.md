@@ -210,6 +210,19 @@ already allows.
 - Retry limits, backoff and dead-lettering are out of scope here (a follow-up task); until then a
   permanently failing message is retried on every poll.
 
+  Implementation note (task #33, does not change the decision): on a failed delivery
+  `PostgresOutboxRelay` sets `attempts = attempts + 1`, `last_error` (per failed handler: consumer
+  name, then exception type and message or error code and message; truncated to 2000 characters) and
+  `next_attempt_at = now + OutboxRetryBackoff.Delay(attempts)`, leaving `processed_at` null. The
+  backoff is the pure `OutboxRetryBackoff` (`Cotejo.Application.Abstractions.Messaging`):
+  `BaseRetryDelay * 2^(attempts - 1)` capped at `MaxRetryDelay`, no jitter. When the new count reaches
+  `MaxAttempts`, `dead_at = now` instead, and the claim query (`dead_at IS NULL`) never picks the row
+  again. An unknown type or an undeserializable payload is dead-lettered on the first attempt. "Now" is
+  the injected `TimeProvider` (the clock that also stamps `processed_at`); the claim compares
+  `next_attempt_at` with the database's `now()`. Settings live in `OutboxRelayOptions`
+  (`Outbox:Relay`): `MaxAttempts` (default 10), `BaseRetryDelay` (default 5 s), `MaxRetryDelay`
+  (default 15 min), validated by `AddData()`. Replaying dead messages is a follow-up.
+
 ### 5. Claim strategy
 
 `PostgresOutboxRelay` processes one batch per call, in a scope of its own:
