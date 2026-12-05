@@ -88,6 +88,8 @@ public sealed class RelayTestHost : IDisposable
         builder.Logging.SetMinimumLevel(LogLevel.Debug).AddProvider(logs);
 
         builder.Services.AddSingleton<TimeProvider>(clock ?? new FixedTimeProvider(ClockNow));
+        // Stands in for the host's AddMetrics(); a test may register its own IMeterFactory afterwards.
+        builder.Services.AddSingleton<System.Diagnostics.Metrics.IMeterFactory, Infrastructure.TestMeterFactory>();
         builder.AddData();
         builder.Services.AddIntegrationEventDispatcher();
         builder.Services.AddIntegrationEvent<RelayTestChargeRecorded>(RelayTestEvents.ChargeRecordedName);

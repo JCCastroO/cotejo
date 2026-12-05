@@ -158,10 +158,28 @@ A failed `Result` of kind `Unexpected` is not an exception; it is logged at Erro
   `failure` or `exception`. `cotejo.error.kind` is the `ErrorKind` name and is **only present on `failure`**;
   it is omitted on success and on exceptions (the outcome already says so, and the exception type is a
   span/log detail, not a metric tag). The Meter is created via `IMeterFactory`, which the host provides.
-- Meter `Cotejo.Outbox`: counters `cotejo.outbox.messages.published`, `cotejo.outbox.messages.failed`,
-  `cotejo.outbox.messages.dead_lettered` (tag `messaging.destination.name` = event type), and an
-  observable gauge `cotejo.outbox.messages.pending` whose callback **reads a value cached by the relay on its
-  last tick**; the callback never queries the database.
+- Meter `Cotejo.Outbox` (name constant `OutboxTelemetry.MeterName`; instruments owned by the singleton
+  `OutboxMetrics`, created from `IMeterFactory`, which the host provides through `AddMetrics()`). All counters are
+  `long`, unit `{message}`, tag `messaging.destination.name` = event type name (and no other tag):
+  - `cotejo.outbox.messages.published`: a message delivered to every handler and marked processed.
+  - `cotejo.outbox.messages.failed`: one **failed delivery attempt** (a handler failed, or the type or payload
+    was undeliverable). The attempt that dead-letters a message counts here too.
+  - `cotejo.outbox.messages.dead_lettered`: a message dead-lettered (attempts reached `MaxAttempts`, or an
+    unknown type or bad payload). So `failed` minus `dead_lettered` is the number of retries scheduled.
+  - Counters are recorded inside the claim transaction, so a batch rolled back and re-run (at-least-once,
+    ADR-0008) may count a message twice; they are throughput signals, not an exact ledger.
+  - Observable gauge `cotejo.outbox.messages.pending` (`long`, unit `{message}`): the number of outbox rows that
+    are neither processed nor dead-lettered (`processed_at IS NULL AND dead_at IS NULL`), **including messages
+    waiting for their retry backoff**. It is **not** a live query: `PostgresOutboxRelay` makes one cheap
+    `COUNT` after each batch it runs (the partial index `ix_outbox_messages_next_attempt_at` covers exactly these
+    rows) and stores it with `Volatile.Write`; the gauge callback only does `Volatile.Read` and **never queries
+    the database** (Aspire may collect every second, and a singleton callback has no DbContext scope). The value
+    is as old as the last batch (at most one polling interval, ADR-0008), and the gauge reports nothing until the
+    relay has counted once. With several Api instances each reports its own last count of the shared table,
+    so aggregate it with `max`, not `sum`.
+  - **Closed set of the event-type tag**: the value is the event name registered in `IntegrationEventRegistry`
+    (a fixed list built at startup). A stored `type` the registry does not know, which can only come from a
+    bad row, is tagged `unknown` instead of the stored text, so rows can never grow the series count.
 - **Cardinality rule**: metric tags take values only from closed sets (type names, enum values, event names).
   Never ids, tenant ids, amounts, `Error.Code` or messages. `Error.Code` is allowed on spans and logs only.
 

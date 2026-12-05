@@ -45,6 +45,9 @@ public static class DependencyInjection
     /// task #33, max attempts and retry backoff; task #34, enabled flag and polling interval; invalid values
     /// fail on first use). Nothing calls it here: running it in the background is the job of
     /// <see cref="AddOutboxRelay"/>; tests may call it directly.
+    /// The relay also needs the singleton <see cref="OutboxMetrics"/> (registered here), which builds its meter
+    /// from the <see cref="System.Diagnostics.Metrics.IMeterFactory"/> the host provides (<c>AddMetrics()</c>, as
+    /// for <c>ApplicationMetrics</c>, ADR-0010 section 6).
     /// The relay uses the shared <see cref="IIntegrationEventDispatcher"/> (the same singleton
     /// <c>AddApplication()</c> registers; added here if missing).
     /// </summary>
@@ -79,6 +82,7 @@ public static class DependencyInjection
                 options => options.PollingInterval > TimeSpan.Zero,
                 $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.PollingInterval)} must be positive.");
         builder.Services.AddIntegrationEventDispatcher();
+        builder.Services.TryAddSingleton<OutboxMetrics>();
         builder.Services.TryAddSingleton<IOutboxRelay, PostgresOutboxRelay>();
 
         // Development seeders (task #56); each module's Add<Module>Data() adds its own the same way.
