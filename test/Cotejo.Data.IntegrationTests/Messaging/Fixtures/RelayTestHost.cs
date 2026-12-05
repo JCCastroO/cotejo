@@ -28,6 +28,9 @@ public sealed class RelayTestHost : IDisposable
         Logs = logs;
     }
 
+    /// <summary>The host, for tests that start it to run the hosted services.</summary>
+    public IHost Host => _host;
+
     public IServiceProvider Services => _host.Services;
 
     public ListLoggerProvider Logs { get; }
@@ -41,6 +44,8 @@ public sealed class RelayTestHost : IDisposable
     /// <param name="clock">The host's <see cref="TimeProvider"/>; <see langword="null"/> uses a clock frozen at <see cref="ClockNow"/>.</param>
     /// <param name="baseRetryDelay">Sets <c>Outbox:Relay:BaseRetryDelay</c> (at most the cap); <see langword="null"/> keeps the default.</param>
     /// <param name="maxRetryDelay">Sets <c>Outbox:Relay:MaxRetryDelay</c>, the backoff cap; <see langword="null"/> keeps the default 15 min.</param>
+    /// <param name="extraSettings">More configuration values, e.g. <c>Outbox:Relay:Enabled</c>.</param>
+    /// <param name="configureBuilder">Runs after the services are registered, e.g. to call <c>AddOutboxRelay()</c>.</param>
     public static RelayTestHost Create(
         string connectionString,
         Action<IServiceCollection>? configureServices = null,
@@ -48,10 +53,12 @@ public sealed class RelayTestHost : IDisposable
         int? maxAttempts = null,
         TimeProvider? clock = null,
         TimeSpan? baseRetryDelay = null,
-        TimeSpan? maxRetryDelay = null)
+        TimeSpan? maxRetryDelay = null,
+        IReadOnlyDictionary<string, string?>? extraSettings = null,
+        Action<IHostApplicationBuilder>? configureBuilder = null)
     {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        var settings = new Dictionary<string, string?>
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        var settings = new Dictionary<string, string?>(extraSettings ?? new Dictionary<string, string?>())
         {
             [$"ConnectionStrings:{DependencyInjection.ConnectionName}"] = connectionString,
         };
@@ -85,6 +92,7 @@ public sealed class RelayTestHost : IDisposable
         builder.Services.AddIntegrationEventDispatcher();
         builder.Services.AddIntegrationEvent<RelayTestChargeRecorded>(RelayTestEvents.ChargeRecordedName);
         configureServices?.Invoke(builder.Services);
+        configureBuilder?.Invoke(builder);
 
         return new RelayTestHost(builder.Build(), logs);
     }
