@@ -10,7 +10,9 @@ public interface IIntegrationEventDispatcher
     /// <summary>
     /// Runs every <see cref="IIntegrationEventHandler{TEvent}"/> registered with
     /// <c>AddIntegrationEventHandler</c> for the runtime type of
-    /// <paramref name="integrationEvent"/>, sequentially, each in its own DI scope.
+    /// <paramref name="integrationEvent"/>, sequentially, each in its own DI scope and through that
+    /// scope's <see cref="IConsumerExecution"/> guard, so a consumer that already processed the event
+    /// is skipped.
     /// </summary>
     /// <param name="integrationEvent">The event; its runtime type selects the handlers.</param>
     /// <param name="cancellationToken">Passed to every handler. Cancelling it stops the dispatch.</param>

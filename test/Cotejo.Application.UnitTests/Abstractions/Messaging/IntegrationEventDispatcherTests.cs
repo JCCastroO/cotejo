@@ -20,12 +20,18 @@ public sealed class IntegrationEventDispatcherTests
         "charge-1",
         100.50m);
 
-    private static ServiceProvider Build(Action<IServiceCollection> registerHandlers)
+    private static ServiceProvider Build(Action<IServiceCollection> registerHandlers, bool addConsumerExecution = true)
     {
         var services = new ServiceCollection();
         services.AddSingleton<DispatchJournal>();
+        services.AddSingleton<ConsumerExecutionJournal>();
         services.AddSingleton<CancelSwitch>();
         services.AddScoped<ScopeProbe>();
+        if (addConsumerExecution)
+        {
+            services.AddScoped<IConsumerExecution, PassThroughConsumerExecution>();
+        }
+
         services.AddIntegrationEventDispatcher();
         registerHandlers(services);
 
@@ -348,6 +354,61 @@ public sealed class IntegrationEventDispatcherTests
             (OwnTimeoutChargeHandler.Name, false),
             (SecondChargeHandler.Name, true));
         results[0].Exception.Should().BeAssignableTo<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task Runs_every_handler_through_the_consumer_guard_with_its_consumer_name_and_the_event_id_in_its_own_scope()
+    {
+        using var provider = Build(services => services
+            .AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>()
+            .AddIntegrationEventHandler<TestChargeRecorded, SecondChargeHandler>());
+
+        await Dispatcher(provider).DispatchAsync(Charge, CancellationToken.None);
+
+        var calls = provider.GetRequiredService<ConsumerExecutionJournal>().Calls;
+        calls.Select(call => (call.ConsumerName, call.EventId)).Should().Equal(
+            (FirstChargeHandler.Name, Charge.EventId),
+            (SecondChargeHandler.Name, Charge.EventId));
+        calls.Select(call => call.Scope).Should().Equal(
+            Runs(provider).Select(run => run.Scope),
+            "the guard is resolved in the same scope as the handler it wraps");
+    }
+
+    [Fact]
+    public async Task A_handler_skipped_by_the_consumer_guard_does_not_run_and_is_a_success()
+    {
+        using var provider = Build(
+            services => services
+                .AddScoped<IConsumerExecution, SkippingConsumerExecution>()
+                .AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>(),
+            addConsumerExecution: false);
+
+        var results = await Dispatcher(provider).DispatchAsync(Charge, CancellationToken.None);
+
+        Runs(provider).Should().BeEmpty("the guard decides whether the handler body runs");
+        provider.GetRequiredService<ConsumerExecutionJournal>().Calls.Should().ContainSingle()
+            .Which.ConsumerName.Should().Be(FirstChargeHandler.Name);
+        var result = results.Should().ContainSingle().Subject;
+        result.IsSuccess.Should().BeTrue();
+        result.ConsumerName.Should().Be(FirstChargeHandler.Name);
+    }
+
+    [Fact]
+    public async Task Without_a_consumer_guard_registered_every_handler_fails_and_none_runs_unguarded()
+    {
+        using var provider = Build(
+            services => services
+                .AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>()
+                .AddIntegrationEventHandler<TestChargeRecorded, SecondChargeHandler>(),
+            addConsumerExecution: false);
+
+        var results = await Dispatcher(provider).DispatchAsync(Charge, CancellationToken.None);
+
+        Runs(provider).Should().BeEmpty("a handler never runs without the idempotency guard");
+        results.Select(result => (result.ConsumerName, result.IsSuccess)).Should().Equal(
+            (FirstChargeHandler.Name, false),
+            (SecondChargeHandler.Name, false));
+        results.Should().OnlyContain(result => result.ErrorMessage!.Contains(nameof(IConsumerExecution), StringComparison.Ordinal));
     }
 
     [Fact]

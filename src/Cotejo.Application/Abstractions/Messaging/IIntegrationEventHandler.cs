@@ -12,9 +12,10 @@ namespace Cotejo.Application.Abstractions.Messaging;
 /// <para>
 /// Handlers must be idempotent. Delivery is at least once and in no particular order: the same
 /// event may arrive more than once (after a failure, a relay crash or a retry) and after later
-/// events. The dispatcher's idempotency guard, keyed by <see cref="IIntegrationEvent.EventId"/> and
-/// <see cref="ConsumerName"/>, covers database effects only; effects outside the database (HTTP
-/// calls, files, cache) must be idempotent by themselves.
+/// events. The dispatcher's idempotency guard (<see cref="IConsumerExecution"/>), keyed by
+/// <see cref="ConsumerName"/> and <see cref="IIntegrationEvent.EventId"/>, covers only side effects
+/// written through the scoped <c>CotejoDbContext</c>; effects outside it (HTTP calls, files, cache)
+/// must be idempotent by themselves.
 /// </para>
 /// <para>
 /// Return a failed <see cref="Result"/> (for instance one received from a command of the module) to

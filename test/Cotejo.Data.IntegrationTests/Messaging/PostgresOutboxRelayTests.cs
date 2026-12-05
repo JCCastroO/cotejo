@@ -139,7 +139,9 @@ public sealed class PostgresOutboxRelayTests(PostgreSqlFixture postgres) : IAsyn
 
         var processed = (await _database.ReadOutboxStatesAsync()).Should().ContainSingle().Subject;
         processed.ProcessedAt.Should().Be(RelayTestHost.ClockNow);
-        journal.Deliveries.Should().HaveCount(4);
+        journal.Deliveries.Select(delivery => delivery.Consumer).Should().Equal(
+            [SwitchableChargeHandler.Name, CountingChargeHandler.Name, SwitchableChargeHandler.Name],
+            "on redelivery the consumer guard (task #32) skips the handler that already succeeded");
     }
 
     [Theory]
@@ -202,8 +204,8 @@ public sealed class PostgresOutboxRelayTests(PostgreSqlFixture postgres) : IAsyn
         probes.Probes.Should().HaveCount(2);
         probes.Probes.Should().OnlyContain(probe => probe.LockableOutboxRows == 0,
             "the claimed row is locked by the claim transaction, held by another connection during dispatch");
-        probes.Probes.Should().OnlyContain(probe => !probe.InTransaction, "a handler is not enlisted in the claim transaction");
-        probes.Probes[0].DbContextId.Should().NotBe(probes.Probes[1].DbContextId, "each handler leases its own context in its own scope");
+        probes.Probes.Should().OnlyContain(probe => probe.InTransaction,
+            "each handler runs in the consumer guard's own transaction on its scoped context (task #32), not in the claim transaction");        probes.Probes[0].DbContextId.Should().NotBe(probes.Probes[1].DbContextId, "each handler leases its own context in its own scope");
         var writes = await _database.QueryAsync(
             "SELECT consumer FROM relay_tests.probe_writes WHERE event_id = '" + evt.EventId + "'",
             reader => reader.GetString(0));
