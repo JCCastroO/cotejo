@@ -55,7 +55,9 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
-                metrics.AddAspNetCoreInstrumentation()
+                // "Cotejo.*" by wildcard, mirroring the trace sources (ADR-0004, ADR-0008).
+                metrics.AddMeter("Cotejo.*")
+                    .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation();
             })
