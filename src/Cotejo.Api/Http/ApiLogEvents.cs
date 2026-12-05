@@ -7,4 +7,6 @@ namespace Cotejo.Api.Http;
 internal static class ApiLogEvents
 {
     public const int UnhandledException = 1000;
+
+    public const int UnexpectedResult = 1001;
 }
