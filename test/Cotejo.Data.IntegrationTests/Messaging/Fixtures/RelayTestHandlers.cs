@@ -65,7 +65,9 @@ public sealed record DbContextProbe(
     DbContextId DbContextId,
     int BackendPid,
     bool InTransaction,
-    int LockableOutboxRows);
+    int LockableOutboxRows,
+    long HandlerTransactionId,
+    long ClaimTransactionId);
 
 /// <summary>Singleton journal of <see cref="DbContextProbe"/>s.</summary>
 public sealed class DbContextProbeJournal
@@ -102,7 +104,15 @@ public abstract class DbContextProbeHandler(CotejoDbContext dbContext, DbContext
             .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM messaging.outbox_messages WHERE id = {integrationEvent.EventId} FOR UPDATE SKIP LOCKED")
             .ToListAsync(cancellationToken)).Count;
 
-        journal.Record(new DbContextProbe(ConsumerName, dbContext.ContextId, pid, inTransaction, lockable));
+        var handlerXid = (await dbContext.Database
+            .SqlQuery<long>($"SELECT txid_current() AS \"Value\"")
+            .ToListAsync(cancellationToken)).Single();
+        // A row locked FOR UPDATE carries the locking (claim) transaction's id in xmax.
+        var claimXid = (await dbContext.Database
+            .SqlQuery<long>($"SELECT xmax::text::bigint AS \"Value\" FROM messaging.outbox_messages WHERE id = {integrationEvent.EventId}")
+            .ToListAsync(cancellationToken)).Single();
+
+        journal.Record(new DbContextProbe(ConsumerName, dbContext.ContextId, pid, inTransaction, lockable, handlerXid, claimXid));
 
         await dbContext.Database.ExecuteSqlAsync(
             $"INSERT INTO relay_tests.probe_writes (event_id, consumer) VALUES ({integrationEvent.EventId}, {ConsumerName})",
