@@ -17,7 +17,7 @@ var messaging = builder.AddRabbitMQ("messaging")
 // AddProject<T> is obsolete in Aspire 17 in favour of AddDotnetProject(name, path); the task
 // mandates the typed Projects.Cotejo_Api resource, so the warning is suppressed here only.
 #pragma warning disable CS0618
-builder.AddProject<Projects.Cotejo_Api>("api")
+var api = builder.AddProject<Projects.Cotejo_Api>("api")
 #pragma warning restore CS0618
     .WithReference(database)
     .WaitFor(database)
@@ -25,5 +25,16 @@ builder.AddProject<Projects.Cotejo_Api>("api")
     .WaitFor(cache)
     .WithReference(messaging)
     .WaitFor(messaging);
+
+// The Swagger UI is only mapped in Development (RoutePrefix "swagger"), so the dashboard link is
+// a run-mode convenience. The factory overload adds a new URL; the primary endpoint URL stays.
+if (builder.ExecutionContext.IsRunMode)
+{
+    api.WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation
+    {
+        Url = "/swagger",
+        DisplayText = "Swagger UI"
+    });
+}
 
 builder.Build().Run();
