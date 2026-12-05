@@ -410,7 +410,7 @@ with two or more pending migrations a second instance applies a migration the fi
 applying. Concurrent runs are serialized by a PostgreSQL session advisory lock taken by
 `CotejoMigrations.MigrateCotejoDatabaseAsync(this DatabaseFacade, CancellationToken)` in `Cotejo.Data`
 (see the ADR-0005 note). `ApplyCotejoMigrationsAsync` must call it instead of `Database.MigrateAsync()`
-(it does not exist yet; its task adds it). Migration bundles and SQL scripts do not take the advisory
+(added by task #55, in `DependencyInjection`). Migration bundles and SQL scripts do not take the advisory
 lock; the deployment step must not run them concurrently.
 
 ## Alternatives considered
