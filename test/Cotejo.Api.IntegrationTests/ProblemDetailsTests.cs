@@ -111,7 +111,7 @@ public sealed class ProblemDetailsTests(ApiFixture api)
         var records = logs.GetSnapshot();
         records.Where(r => r.Level >= LogLevel.Error).Should().BeEmpty();
         records.Count(IsAbortRecord).Should().Be(1);
-        records.Any(r => r.Category.StartsWith("Cotejo.Api", StringComparison.Ordinal)).Should().BeFalse("our handler is not involved in a client abort");
+        records.Any(r => r.Category?.StartsWith("Cotejo.Api", StringComparison.Ordinal) == true).Should().BeFalse("our handler is not involved in a client abort");
     }
 
     [Fact]
