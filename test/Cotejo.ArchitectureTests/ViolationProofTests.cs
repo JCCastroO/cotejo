@@ -6,6 +6,18 @@ using Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency.SharedKernel;
 using Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call;
 using Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler.Ledger;
 using Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler.Reconciliation;
+using Cotejo.ArchitectureTests.Fixtures.ForeignMediatorTraffic.Ledger;
+using Cotejo.ArchitectureTests.Fixtures.ForeignMediatorTraffic.Ledger.IntegrationEvents;
+using Cotejo.ArchitectureTests.Fixtures.ForeignMediatorTraffic.Reconciliation;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventContracts.Application.Ledger.IntegrationEvents;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventContracts.Application.Reconciliation;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventContracts.Application.Reconciliation.IntegrationEvents;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventContracts.Domain.Ledger;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers.Closing;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers.Closing.IntegrationEvents;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers.Ledger;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers.Reconciliation;
+using Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers.Shared;
 using Cotejo.ArchitectureTests.Rules;
 using Cotejo.Domain.Abstractions;
 
@@ -21,6 +33,10 @@ public class ViolationProofTests
     private const string Version7FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenVersion7Call";
     private const string ModuleFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.ForbiddenModuleDependency";
     private const string HandlerFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.ForeignDomainEventHandler";
+    private const string MediatorFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.ForeignMediatorTraffic";
+    private const string ContractFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.IntegrationEventContracts";
+    private const string ContractFixtureApplication = ContractFixtureRoot + ".Application";
+    private const string IntegrationHandlerFixtureRoot = "Cotejo.ArchitectureTests.Fixtures.IntegrationEventHandlers";
 
     // The fixture namespaces play one layer of a few modules, with the real ADR-0006 matrix rows.
     private static readonly ModuleBoundaries FixtureModules = new(
@@ -34,6 +50,25 @@ public class ViolationProofTests
         ModuleGraph.Matrix,
         [HandlerFixtureRoot],
         HandlerFixtureRoot);
+
+    private static readonly ModuleBoundaries MediatorFixtureModules = new(
+        ["Ledger", "Reconciliation"],
+        ModuleGraph.Matrix,
+        [MediatorFixtureRoot],
+        MediatorFixtureRoot);
+
+    // Domain and Application layer of two modules; integration events in the Application layer.
+    private static readonly ModuleBoundaries ContractFixtureModules = new(
+        ["Ledger", "Reconciliation"],
+        ModuleGraph.Matrix,
+        [$"{ContractFixtureRoot}.Domain", ContractFixtureApplication],
+        ContractFixtureApplication);
+
+    private static readonly ModuleBoundaries IntegrationHandlerFixtureModules = new(
+        ["Ledger", "Reconciliation", "Closing"],
+        ModuleGraph.Matrix,
+        [IntegrationHandlerFixtureRoot],
+        IntegrationHandlerFixtureRoot);
 
     [Fact]
     public void Project_reference_rule_fails_on_a_Domain_csproj_referencing_Data()
@@ -277,6 +312,104 @@ public class ViolationProofTests
             typeof(ChargeImportedHandler).Assembly,
             HandlerFixtureModules,
             $"{HandlerFixtureRoot}.Ledger");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Mediator_rule_fails_on_a_module_sending_or_calling_another_module_request_or_handler()
+    {
+        var assembly = typeof(ReconciliationSendingLedgerQuery).Assembly;
+
+        var act = () => MediatorTrafficRules.ShouldNotReferenceOtherModulesMediatorTypes(
+            assembly,
+            [assembly],
+            MediatorFixtureModules,
+            MediatorFixtureRoot);
+
+        act.Should().Throw<Exception>()
+            .Which.Message.Should().Contain(typeof(ReconciliationSendingLedgerQuery).FullName)
+            .And.Contain($"{typeof(GetChargeAmount).FullName} (Mediator type of module Ledger, used from module Reconciliation)")
+            .And.Contain(typeof(ReconciliationCallingLedgerHandler).FullName)
+            .And.Contain($"{typeof(RecordChargeHandler).FullName} (Mediator type of module Ledger, used from module Reconciliation)")
+            .And.NotContain(typeof(LedgerSendingOwnCommand).FullName);
+    }
+
+    [Fact]
+    public void Mediator_rule_passes_on_a_module_sending_its_own_request()
+    {
+        var assembly = typeof(LedgerSendingOwnCommand).Assembly;
+
+        var act = () => MediatorTrafficRules.ShouldNotReferenceOtherModulesMediatorTypes(
+            assembly,
+            [assembly],
+            MediatorFixtureModules,
+            $"{MediatorFixtureRoot}.Ledger");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Contract_rule_fails_on_integration_events_that_are_not_sealed_contract_records()
+    {
+        var act = () => IntegrationEventContractRules.ShouldBeSealedContractRecords(
+            typeof(ChargeMatched).Assembly,
+            ContractFixtureModules,
+            ContractFixtureRoot);
+
+        var message = act.Should().Throw<Exception>().Which.Message;
+
+        message.Should().Contain($"{typeof(ChargeMatched).FullName}.Charge is {typeof(Charge).FullName}")
+            .And.Contain($"{typeof(ChargeMatched).FullName}.Status is {typeof(ChargeStatus).FullName}")
+            .And.Contain($"{typeof(MatchSnapshot).FullName}.Charge is {typeof(Charge).FullName}")
+            .And.Contain($"{typeof(MatchRunStarted).FullName} is not a sealed record")
+            .And.Contain($"{typeof(MatchRunFinished).FullName} is not a sealed record")
+            .And.Contain($"{typeof(DivergenceOpened).FullName} is in namespace {typeof(DivergenceOpened).Namespace}")
+            .And.NotContain(typeof(ChargeRecorded).FullName);
+    }
+
+    [Fact]
+    public void Contract_rule_passes_on_a_sealed_record_of_primitive_enum_and_contract_members()
+    {
+        var act = () => IntegrationEventContractRules.ShouldBeSealedContractRecords(
+            typeof(ChargeRecorded).Assembly,
+            ContractFixtureModules,
+            $"{ContractFixtureApplication}.Ledger");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Integration_handler_rule_fails_on_handlers_outside_the_consumer_module_or_off_the_matrix()
+    {
+        var act = () => IntegrationEventHandlerRules.ShouldHandleOnlyMatrixEventsFromConsumerModule(
+            typeof(ImportChargeHandler).Assembly,
+            IntegrationHandlerFixtureModules,
+            IntegrationHandlerFixtureRoot);
+
+        var message = act.Should().Throw<Exception>().Which.Message;
+
+        message.Should()
+            .Contain($"{typeof(LedgerHandlerOfMatchLink).FullName} (module Ledger) handles "
+                + $"{typeof(Fixtures.IntegrationEventHandlers.Reconciliation.IntegrationEvents.MatchLinkCreated).FullName} "
+                + "of module Reconciliation")
+            .And.Contain($"{typeof(LedgerHandlerOfOwnEvent).FullName} (module Ledger) handles "
+                + $"{typeof(Fixtures.IntegrationEventHandlers.Ledger.IntegrationEvents.ChargeRecorded).FullName} "
+                + "of module Ledger")
+            .And.Contain($"{typeof(OrphanChargeHandler).FullName} is not in a consumer module")
+            .And.Contain($"{typeof(HandlerInPublicSurface).FullName} is in the IntegrationEvents namespace")
+            .And.Contain($"{typeof(ClosingHandlerOfUnownedEvent).FullName} (module Closing) handles "
+                + $"{typeof(UnownedEvent).FullName}, which is not in a module IntegrationEvents namespace")
+            .And.NotContain(typeof(ImportChargeHandler).FullName);
+    }
+
+    [Fact]
+    public void Integration_handler_rule_passes_on_a_consumer_handling_a_matrix_producer_event()
+    {
+        var act = () => IntegrationEventHandlerRules.ShouldHandleOnlyMatrixEventsFromConsumerModule(
+            typeof(ImportChargeHandler).Assembly,
+            IntegrationHandlerFixtureModules,
+            $"{IntegrationHandlerFixtureRoot}.Reconciliation");
 
         act.Should().NotThrow();
     }

@@ -48,6 +48,20 @@ public sealed class ModuleBoundaries(
         _modules.FirstOrDefault(module => RootsOf(module).Any(root => NamespaceSet.Contains(root, ns)));
 
     /// <summary>
+    /// The module whose <c>&lt;Module&gt;.IntegrationEvents</c> namespace (the module's public
+    /// surface) contains <paramref name="ns"/>, or null.
+    /// </summary>
+    public string? IntegrationEventsModuleOf(string? ns) =>
+        _modules.FirstOrDefault(module => NamespaceSet.Contains(IntegrationEventsOf(module), ns));
+
+    /// <summary>
+    /// The module whose slice of the integration-events layer (e.g. <c>Cotejo.Application.Ledger</c>)
+    /// contains <paramref name="ns"/>, or null. That is where consumer handlers live (ADR-0008).
+    /// </summary>
+    public string? IntegrationEventsLayerModuleOf(string? ns) =>
+        _modules.FirstOrDefault(module => NamespaceSet.Contains($"{integrationEventsRoot}.{module}", ns));
+
+    /// <summary>
     /// A cycle in <paramref name="matrix"/> as the list of modules along it (first module repeated
     /// at the end), or an empty list when the matrix is acyclic.
     /// </summary>
