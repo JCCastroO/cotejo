@@ -172,6 +172,25 @@ already allows.
   the idempotency guard do not change. How that relay reads the outbox while `Data` and `Transport`
   may not reference each other is for the broker ADR to decide.
 
+Implementation note (task #34, deviates from this section on one point): `appsettings.json` of the Api
+sets `"Outbox": { "Relay": { "Enabled": false } }`, **not** `true`, until the migration strategy for
+non-Development environments is in place (`ApplyCotejoMigrationsAsync`, section 9, does not exist yet);
+turning it on is a later, explicit change. The Api integration-test factory sets the flag to `false`
+explicitly. `AddOutboxRelay()` reads the flag once, at registration, and registers
+`OutboxRelayHostedService` with `TryAddEnumerable` (calling it twice adds one). The settings live in
+`OutboxRelayOptions` (`Outbox:Relay`): `Enabled` (default `false`) and `PollingInterval` (default 1 s,
+validated positive by `AddData()`). The service ticks on a `PeriodicTimer` (driven by the injected
+`TimeProvider`), first tick at start; each tick creates its own DI scope, resolves `IOutboxRelay` from
+it and claims batches until one is not full; a failing tick is logged and the next one runs; stopping
+the host cancels the running batch without an error. Tracing: every dispatch starts an activity of the
+`ActivitySource` `Cotejo.Outbox` (`OutboxTelemetry`, kind Consumer, name `process <event type>`,
+`messaging.*` tags), parented by `ActivityContext.TryParse(traceparent)`; a null or invalid
+`traceparent` starts a root activity, never a child of the relay's ambient activity. Handlers run
+inside it, so their spans (and the `traceparent` of events they enqueue) continue the producer's trace.
+ServiceDefaults adds the sources by wildcard (`AddSource("Cotejo.*")`), so it still references no Cotejo
+project (ADR-0004). The relay logs `EventId`, `EventType` and `ConsumerName` as structured values (a
+log scope per message plus one entry per handled or failed consumer).
+
 ### 4. Delivery semantics
 
 - **At-least-once.** A message may be delivered to a handler more than once: after a handler
