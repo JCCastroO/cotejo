@@ -66,6 +66,31 @@ public sealed class DependencyInjectionTests
         context.Database.CreateExecutionStrategy().RetriesOnFailure.Should().BeTrue();
     }
 
+    // Task #71, ADR-0010 section 10 (O6/O7): EF Core must not put parameter values or detailed data into
+    // exceptions, logs or traces. Both switches stay off outside Development (EF default, asserted here).
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void AddData_never_enables_sensitive_data_logging_or_detailed_errors_outside_Development(string environmentName)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = environmentName });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"ConnectionStrings:{DependencyInjection.ConnectionName}"] = ConnectionString,
+        });
+
+        builder.AddData();
+
+        builder.Environment.IsDevelopment().Should().BeFalse();
+        using var provider = builder.Services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+        var core = context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>();
+        core.Should().NotBeNull();
+        core!.IsSensitiveDataLoggingEnabled.Should().BeFalse();
+        core.DetailedErrorsEnabled.Should().BeFalse();
+    }
+
     [Fact]
     public void AddData_keeps_the_integration_health_check()
     {
