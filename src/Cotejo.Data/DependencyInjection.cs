@@ -115,4 +115,36 @@ public static class DependencyInjection
 
         return builder;
     }
+
+    /// <summary>
+    /// Applies the <see cref="CotejoDbContext"/> migrations at startup (ADR-0008 section 9, task #55),
+    /// <b>only when both</b> <c>Database:MigrateOnStartup</c> is <see langword="true"/> and the host environment is
+    /// Development; otherwise it does nothing (a missing key means <see langword="false"/>, and the environment
+    /// check wins over the flag). It runs <see cref="CotejoMigrations.MigrateCotejoDatabaseAsync"/> (session
+    /// advisory lock) inside <c>CreateExecutionStrategy()</c>, in a DI scope of its own, and never calls
+    /// <c>Database.MigrateAsync()</c> directly. The Api calls it after <c>Build()</c> and before <c>Run()</c>, so
+    /// before the outbox relay hosted service starts. The database must already exist.
+    /// </summary>
+    public static async Task ApplyCotejoMigrationsAsync(this IHost host, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+
+        var environment = host.Services.GetRequiredService<IHostEnvironment>();
+        var configuration = host.Services.GetRequiredService<IConfiguration>();
+        if (!environment.IsDevelopment() || !configuration.GetValue<bool>(MigrateOnStartupKey))
+        {
+            return;
+        }
+
+        var scope = host.Services.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+            await context.Database.CreateExecutionStrategy()
+                .ExecuteAsync(ct => context.Database.MigrateCotejoDatabaseAsync(ct), cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private const string MigrateOnStartupKey = "Database:MigrateOnStartup";
 }

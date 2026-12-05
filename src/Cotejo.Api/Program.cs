@@ -20,6 +20,10 @@ builder.Services.AddApplication();
 
 var app = builder.Build();
 
+// Development only, and only when Database:MigrateOnStartup is true (ADR-0008 section 9). Runs before
+// app.Run(), so before the outbox relay hosted service starts.
+await app.ApplyCotejoMigrationsAsync();
+
 app.MapDefaultEndpoints();
 
 app.MapGet("/", () => "Hello World!");

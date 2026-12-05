@@ -174,7 +174,7 @@ already allows.
 
 Implementation note (task #34, deviates from this section on one point): `appsettings.json` of the Api
 sets `"Outbox": { "Relay": { "Enabled": false } }`, **not** `true`, until the migration strategy for
-non-Development environments is in place (`ApplyCotejoMigrationsAsync`, section 9, does not exist yet);
+non-Development environments is in place (`ApplyCotejoMigrationsAsync`, section 9, added by task #55, covers Development only);
 turning it on is a later, explicit change. The Api integration-test factory sets the flag to `false`
 explicitly. `AddOutboxRelay()` reads the flag once, at registration, and registers
 `OutboxRelayHostedService` with `TryAddEnumerable` (calling it twice adds one). The settings live in
@@ -377,7 +377,7 @@ Not every domain event becomes an integration event; only those a module chooses
   used instead.
 - **Applying migrations at startup**: `Cotejo.Data` exposes one extension,
   `ApplyCotejoMigrationsAsync(this IHost host)`, next to `AddData()` and `AddOutboxRelay()`. It runs
-  `Database.MigrateAsync()` inside `Database.CreateExecutionStrategy()` in a scope of its own, and
+  `CotejoMigrations.MigrateCotejoDatabaseAsync` (advisory lock, see below) inside `Database.CreateExecutionStrategy()` in a scope of its own, and
   does so **only when both** `Database:MigrateOnStartup` is `true` **and** the host environment is
   Development (`IHostEnvironment.IsDevelopment()`); otherwise it does nothing. A missing key means
   `false`. `Program.cs` calls `await app.ApplyCotejoMigrationsAsync();` after `builder.Build()` and
@@ -410,7 +410,7 @@ with two or more pending migrations a second instance applies a migration the fi
 applying. Concurrent runs are serialized by a PostgreSQL session advisory lock taken by
 `CotejoMigrations.MigrateCotejoDatabaseAsync(this DatabaseFacade, CancellationToken)` in `Cotejo.Data`
 (see the ADR-0005 note). `ApplyCotejoMigrationsAsync` must call it instead of `Database.MigrateAsync()`
-(it does not exist yet; its task adds it). Migration bundles and SQL scripts do not take the advisory
+(added by task #55, in `DependencyInjection`). Migration bundles and SQL scripts do not take the advisory
 lock; the deployment step must not run them concurrently.
 
 ## Alternatives considered
