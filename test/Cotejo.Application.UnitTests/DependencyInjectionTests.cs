@@ -9,6 +9,7 @@ public class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
         services.AddApplication();
 
         return services.BuildServiceProvider(new ServiceProviderOptions

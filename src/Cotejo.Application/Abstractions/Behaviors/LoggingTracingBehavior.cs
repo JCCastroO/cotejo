@@ -11,7 +11,8 @@ namespace Cotejo.Application.Abstractions.Behaviors;
 /// no manual logging. Starts an <see cref="ActivityKind.Internal"/> activity named after the request type,
 /// opens a log scope, and records the outcome. Span status follows ADR-0010 O3: Error only for an exception or
 /// an <see cref="ErrorKind.Unexpected"/> result. It never logs at Error and rethrows exceptions, so the
-/// boundary logs them exactly once. It never logs or tags the request, the response or <c>Error.Message</c>.
+/// boundary logs them exactly once. It also records the <c>cotejo.application.request.duration</c> histogram
+/// (ADR-0010 section 8) with the same closed-set request name, module, outcome and error kind values. It never logs or tags the request, the response or <c>Error.Message</c>.
 /// </summary>
 /// <typeparam name="TMessage">The request type.</typeparam>
 /// <typeparam name="TResponse">The response type, usually <see cref="Result"/> or <c>Result&lt;T&gt;</c>.</typeparam>
@@ -26,10 +27,14 @@ public sealed class LoggingTracingBehavior<TMessage, TResponse> : IPipelineBehav
     private static readonly string Module = ResolveModule(typeof(TMessage));
 
     private readonly ILogger<LoggingTracingBehavior<TMessage, TResponse>> _logger;
+    private readonly ApplicationMetrics _metrics;
 
-    public LoggingTracingBehavior(ILogger<LoggingTracingBehavior<TMessage, TResponse>> logger)
+    public LoggingTracingBehavior(
+        ILogger<LoggingTracingBehavior<TMessage, TResponse>> logger,
+        ApplicationMetrics metrics)
     {
         _logger = logger;
+        _metrics = metrics;
     }
 
     public async ValueTask<TResponse> Handle(
@@ -53,6 +58,7 @@ public sealed class LoggingTracingBehavior<TMessage, TResponse> : IPipelineBehav
         catch (Exception exception)
         {
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            _metrics.RecordRequestDuration(elapsed / 1000d, RequestName, Module, ExceptionOutcome, errorKind: null);
             activity?.SetTag("cotejo.request.outcome", ExceptionOutcome);
             activity?.SetTag("error.type", exception.GetType().FullName);
             activity?.AddException(exception);
@@ -75,11 +81,13 @@ public sealed class LoggingTracingBehavior<TMessage, TResponse> : IPipelineBehav
                 activity?.SetStatus(ActivityStatusCode.Error);
             }
 
+            _metrics.RecordRequestDuration(elapsedMilliseconds / 1000d, RequestName, Module, Failure, kind);
             RequestLog.Failed(_logger, RequestName, Module, Failure, elapsedMilliseconds, error.Code, kind);
         }
         else
         {
             activity?.SetTag("cotejo.request.outcome", Success);
+            _metrics.RecordRequestDuration(elapsedMilliseconds / 1000d, RequestName, Module, Success, errorKind: null);
             RequestLog.Succeeded(_logger, RequestName, Module, Success, elapsedMilliseconds);
         }
 

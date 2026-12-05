@@ -34,6 +34,7 @@ public sealed class ModuleCatalogueTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
         services.AddApplication();
 
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions

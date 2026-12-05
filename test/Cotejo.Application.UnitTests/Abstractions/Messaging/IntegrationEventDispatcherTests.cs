@@ -434,6 +434,7 @@ public sealed class IntegrationEventDispatcherTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
 
         services.AddApplication();
 

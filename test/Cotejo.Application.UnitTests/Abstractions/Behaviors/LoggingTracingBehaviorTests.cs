@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Cotejo.Application.Abstractions.Behaviors;
 using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Application.Ledger.BehaviorFixtures;
 using Cotejo.Domain.Results;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 
@@ -20,6 +22,9 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
     private readonly List<Activity> _activities = [];
     private readonly ActivityListener _listener;
     private readonly FakeLogger<LoggingTracingBehavior<SampleCommand, Result>> _commandLogger = new();
+    private readonly ServiceProvider _metricsProvider = new ServiceCollection().AddTestMetrics().BuildServiceProvider();
+    private readonly ApplicationMetrics _metrics;
+    private readonly MetricCollector<double> _durations;
 
     public LoggingTracingBehaviorTests()
     {
@@ -40,9 +45,17 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
             },
         };
         ActivitySource.AddActivityListener(_listener);
+
+        var factory = _metricsProvider.GetRequiredService<IMeterFactory>();
+        _metrics = new ApplicationMetrics(factory);
+        _durations = new MetricCollector<double>(factory, ApplicationTelemetry.MeterName, ApplicationTelemetry.RequestDurationInstrumentName);
     }
 
-    public void Dispose() => _listener.Dispose();
+    public void Dispose()
+    {
+        _listener.Dispose();
+        _metricsProvider.Dispose();
+    }
 
     private static readonly SampleCommand Command = new(PlantedRequestValue);
 
@@ -50,7 +63,7 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
 
     private async Task<Result> RunAsync(Func<ValueTask<Result>> handler)
     {
-        var behavior = new LoggingTracingBehavior<SampleCommand, Result>(_commandLogger);
+        var behavior = new LoggingTracingBehavior<SampleCommand, Result>(_commandLogger, _metrics);
         return await behavior.Handle(Command, (_, _) => handler(), CancellationToken.None);
     }
 
@@ -212,7 +225,7 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
     public async Task Query_ReturningResultOfT_IsLoggedAndTraced()
     {
         var logger = new FakeLogger<LoggingTracingBehavior<SampleQuery, Result<SampleDto>>>();
-        var behavior = new LoggingTracingBehavior<SampleQuery, Result<SampleDto>>(logger);
+        var behavior = new LoggingTracingBehavior<SampleQuery, Result<SampleDto>>(logger, _metrics);
 
         var response = await behavior.Handle(
             new SampleQuery(PlantedRequestValue),
@@ -230,7 +243,7 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
     public async Task Query_ReturningFailedResultOfT_IsDetectedAsFailure()
     {
         var logger = new FakeLogger<LoggingTracingBehavior<SampleQuery, Result<SampleDto>>>();
-        var behavior = new LoggingTracingBehavior<SampleQuery, Result<SampleDto>>(logger);
+        var behavior = new LoggingTracingBehavior<SampleQuery, Result<SampleDto>>(logger, _metrics);
 
         await behavior.Handle(
             new SampleQuery("x"),
@@ -248,6 +261,8 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
         var order = new List<string>();
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
+        services.AddSingleton<ApplicationMetrics>();
         services.AddSingleton(order);
         // Mediator resolves IPipelineBehavior<,> from DI and wraps the handler from the last entry to the first,
         // so the first registered behaviour is outermost. Static call: the Application assembly has an identically

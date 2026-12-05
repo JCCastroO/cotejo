@@ -45,6 +45,7 @@ public class ValidationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
         services.AddApplication();
 
         var exception = Record.Exception(() =>

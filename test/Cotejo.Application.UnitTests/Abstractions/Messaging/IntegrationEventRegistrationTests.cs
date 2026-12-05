@@ -23,6 +23,7 @@ public sealed class IntegrationEventRegistrationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
 
         services.AddApplication();
 
@@ -39,6 +40,7 @@ public sealed class IntegrationEventRegistrationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
         services.AddApplication();
 
         services.AddTestLedgerModule().AddTestReconciliationModule();
@@ -56,6 +58,7 @@ public sealed class IntegrationEventRegistrationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddTestMetrics();
 
         services.AddTestLedgerModule();
         services.AddApplication();
