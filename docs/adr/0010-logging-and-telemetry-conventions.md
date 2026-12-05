@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-05
 - Deciders: João Carlos de Castro Oliveira
+- Accepted on: 2026-12-05 by João Carlos de Castro Oliveira
 
 ## Context
 
@@ -24,7 +25,7 @@ handling: `Result<T>` inside, `ProblemDetails` at the API edge". What exists tod
 A set of tasks (structured logs, telemetry, error handling) needs one written convention so they do not
 each invent names, levels and logging owners, and so the same exception is not logged twice.
 
-## Decision (proposed)
+## Decision
 
 ### 1. Libraries
 
