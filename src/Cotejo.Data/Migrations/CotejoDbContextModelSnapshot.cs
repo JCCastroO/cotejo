@@ -92,6 +92,26 @@ namespace Cotejo.Data.Migrations
 
                     b.ToTable("outbox_messages", "messaging");
                 });
+
+            modelBuilder.Entity("Cotejo.Data.Messaging.ProcessedIntegrationEvent", b =>
+                {
+                    b.Property<string>("ConsumerName")
+                        .HasColumnType("text")
+                        .HasColumnName("consumer_name");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.HasKey("ConsumerName", "EventId")
+                        .HasName("pk_processed_integration_events");
+
+                    b.ToTable("processed_integration_events", "messaging");
+                });
 #pragma warning restore 612, 618
         }
     }
