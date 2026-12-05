@@ -7,6 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Cotejo.Application\Cotejo.Application.csproj" />
     <ProjectReference Include="..\Cotejo.Cache\Cotejo.Cache.csproj" />
     <ProjectReference Include="..\Cotejo.Data\Cotejo.Data.csproj" />

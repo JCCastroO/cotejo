@@ -18,6 +18,14 @@ builder.AddOutboxRelay();
 
 builder.Services.AddApplication();
 
+// ADR-0009: OpenAPI document "v1" (served at /openapi/v1.json, Development only).
+builder.Services.AddOpenApi(options =>
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "Cotejo";
+        return Task.CompletedTask;
+    }));
+
 var app = builder.Build();
 
 // Development only, and only when Database:MigrateOnStartup is true (ADR-0008 section 9). Runs before
@@ -26,6 +34,17 @@ await app.ApplyCotejoMigrationsAsync();
 
 app.MapDefaultEndpoints();
 
-app.MapGet("/", () => "Hello World!");
+// Same rule as /health: documentation is mapped in Development only, never behind a config flag.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "Cotejo v1");
+        options.RoutePrefix = "swagger";
+    });
+}
+
+app.MapGet("/",() => "Hello World!");
 
 app.Run();
