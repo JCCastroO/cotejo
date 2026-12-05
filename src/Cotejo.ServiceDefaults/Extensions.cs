@@ -61,7 +61,9 @@ public static class Extensions
             })
             .WithTracing(tracing =>
             {
+                // "Cotejo.*" by wildcard (e.g. Cotejo.Outbox), so this project still references no Cotejo project (ADR-0004).
                 tracing.AddSource(builder.Environment.ApplicationName)
+                    .AddSource("Cotejo.*")
                     .AddAspNetCoreInstrumentation(tracing =>
                         // Exclude health check requests from tracing
                         tracing.Filter = context =>

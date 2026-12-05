@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cotejo.Application.Abstractions.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,21 +101,49 @@ public sealed partial class PostgresOutboxRelay(
         return messages.Count;
     }
 
+    // Async on purpose: the Activity.Current it sets for the dispatch is restored for the caller on return.
     private async Task DeliverAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, OutboxMessage message, CancellationToken cancellationToken)
+    {
+        using var activity = OutboxTelemetry.StartDispatch(message.Id, message.Type, message.TraceParent, message.Attempts + 1);
+        using var logScope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["EventId"] = message.Id,
+            ["EventType"] = message.Type,
+        });
+
+        try
+        {
+            var failure = await DeliverInActivityAsync(dbContext, settings, message, cancellationToken).ConfigureAwait(false);
+            if (failure is not null)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, failure);
+            }
+        }
+        catch (Exception exception)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            throw;
+        }
+    }
+
+    /// <returns><see langword="null"/> when every handler succeeded; otherwise why the delivery failed.</returns>
+    private async Task<string?> DeliverInActivityAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, OutboxMessage message, CancellationToken cancellationToken)
     {
         var deserialized = registry.Deserialize(message.Type, message.Payload);
         if (deserialized.IsFailure)
         {
             LogUndeliverable(message.Id, message.Type, deserialized.Error.Code, deserialized.Error.Message);
-            await DeadLetterAsync(
-                dbContext,
-                message,
-                $"{deserialized.Error.Code}: {deserialized.Error.Message}",
-                cancellationToken).ConfigureAwait(false);
-            return;
+            var undeliverable = $"{deserialized.Error.Code}: {deserialized.Error.Message}";
+            await DeadLetterAsync(dbContext, message, undeliverable, cancellationToken).ConfigureAwait(false);
+            return undeliverable;
         }
 
         var results = await dispatcher.DispatchAsync(deserialized.Value, cancellationToken).ConfigureAwait(false);
+        foreach (var handled in results.Where(result => result.IsSuccess))
+        {
+            LogHandled(message.Id, message.Type, handled.ConsumerName, handled.HandlerType.FullName);
+        }
+
         var failures = results.Where(result => !result.IsSuccess).ToList();
         if (failures.Count == 0)
         {
@@ -124,7 +153,7 @@ public sealed partial class PostgresOutboxRelay(
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ProcessedAt, processedAt), cancellationToken)
                 .ConfigureAwait(false);
             LogProcessed(message.Id, message.Type, results.Count);
-            return;
+            return null;
         }
 
         foreach (var failure in failures)
@@ -138,7 +167,7 @@ public sealed partial class PostgresOutboxRelay(
         {
             LogDeadLettered(message.Id, message.Type, attempts);
             await DeadLetterAsync(dbContext, message, lastError, cancellationToken).ConfigureAwait(false);
-            return;
+            return lastError;
         }
 
         var nextAttemptAt = timeProvider.GetUtcNow() + OutboxRetryBackoff.Delay(attempts, settings.BaseRetryDelay, settings.MaxRetryDelay);
@@ -152,6 +181,7 @@ public sealed partial class PostgresOutboxRelay(
                     .SetProperty(row => row.NextAttemptAt, nextAttemptAt),
                 cancellationToken)
             .ConfigureAwait(false);
+        return lastError;
     }
 
     private Task DeadLetterAsync(CotejoDbContext dbContext, OutboxMessage message, string lastError, CancellationToken cancellationToken)
@@ -224,15 +254,15 @@ public sealed partial class PostgresOutboxRelay(
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "Outbox message {MessageId} of type {EventType} cannot be delivered and is dead-lettered: {ErrorCode} {ErrorMessage}")]
-    private partial void LogUndeliverable(Guid messageId, string eventType, string errorCode, string errorMessage);
+        Message = "Outbox message {EventId} of type {EventType} cannot be delivered and is dead-lettered: {ErrorCode} {ErrorMessage}")]
+    private partial void LogUndeliverable(Guid eventId, string eventType, string errorCode, string errorMessage);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Handler {ConsumerName} ({HandlerType}) failed on outbox message {MessageId} of type {EventType}; the message stays unprocessed: {ErrorMessage}")]
+        Message = "Handler {ConsumerName} ({HandlerType}) failed on outbox message {EventId} of type {EventType}; the message stays unprocessed: {ErrorMessage}")]
     private partial void LogHandlerFailed(
         Exception? exception,
-        Guid messageId,
+        Guid eventId,
         string eventType,
         string? consumerName,
         string? handlerType,
@@ -240,11 +270,16 @@ public sealed partial class PostgresOutboxRelay(
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "Outbox message {MessageId} of type {EventType} failed {Attempts} attempt(s) and is dead-lettered")]
-    private partial void LogDeadLettered(Guid messageId, string eventType, int attempts);
+        Message = "Outbox message {EventId} of type {EventType} failed {Attempts} attempt(s) and is dead-lettered")]
+    private partial void LogDeadLettered(Guid eventId, string eventType, int attempts);
 
     [LoggerMessage(
         Level = LogLevel.Debug,
-        Message = "Outbox message {MessageId} of type {EventType} processed by {HandlerCount} handler(s)")]
-    private partial void LogProcessed(Guid messageId, string eventType, int handlerCount);
+        Message = "Outbox message {EventId} of type {EventType} processed by {HandlerCount} handler(s)")]
+    private partial void LogProcessed(Guid eventId, string eventType, int handlerCount);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Outbox message {EventId} of type {EventType} handled by {ConsumerName} ({HandlerType})")]
+    private partial void LogHandled(Guid eventId, string eventType, string? consumerName, string? handlerType);
 }

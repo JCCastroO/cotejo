@@ -17,9 +17,16 @@ public sealed class CotejoApiFactory(IReadOnlyDictionary<string, string> connect
     /// </summary>
     public const string EnvironmentName = "Development";
 
+    /// <summary>
+    /// <c>Outbox:Relay:Enabled</c> for the hosted Api: off explicitly, whatever <c>appsettings.json</c>
+    /// says, so tests are deterministic; relay tests call <c>IOutboxRelay</c> directly (ADR-0008 section 3).
+    /// </summary>
+    public const string OutboxRelayEnabled = "false";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(EnvironmentName);
+        builder.UseSetting("Outbox:Relay:Enabled", OutboxRelayEnabled);
 
         // UseSetting (not ConfigureAppConfiguration) so the values are visible while Program.cs
         // runs: the Aspire client integrations read their connection string at registration time.

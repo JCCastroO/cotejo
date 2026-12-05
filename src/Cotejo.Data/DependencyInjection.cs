@@ -9,6 +9,7 @@ using Cotejo.Data.Messaging;
 using Cotejo.Data.Reconciliation;
 using Cotejo.Data.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -40,8 +41,9 @@ public static class DependencyInjection
     /// task #32), the consumer idempotency guard the dispatcher resolves in each handler's scope.
     /// Registers the singleton <see cref="IOutboxRelay"/> (<see cref="PostgresOutboxRelay"/>, ADR-0008
     /// section 3) with its <see cref="OutboxRelayOptions"/> bound from <c>Outbox:Relay</c> (batch size and,
-    /// task #33, max attempts and retry backoff; invalid values fail on first use). Nothing calls
-    /// it here: running it in the background is the hosted service's job; tests may call it directly.
+    /// task #33, max attempts and retry backoff; task #34, enabled flag and polling interval; invalid values
+    /// fail on first use). Nothing calls it here: running it in the background is the job of
+    /// <see cref="AddOutboxRelay"/>; tests may call it directly.
     /// The relay uses the shared <see cref="IIntegrationEventDispatcher"/> (the same singleton
     /// <c>AddApplication()</c> registers; added here if missing).
     /// </summary>
@@ -71,7 +73,10 @@ public static class DependencyInjection
                 $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)} must be positive.")
             .Validate(
                 options => options.MaxRetryDelay >= options.BaseRetryDelay,
-                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.MaxRetryDelay)} must not be less than {OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)}.");
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.MaxRetryDelay)} must not be less than {OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)}.")
+            .Validate(
+                options => options.PollingInterval > TimeSpan.Zero,
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.PollingInterval)} must be positive.");
         builder.Services.AddIntegrationEventDispatcher();
         builder.Services.TryAddSingleton<IOutboxRelay, PostgresOutboxRelay>();
 
@@ -84,6 +89,29 @@ public static class DependencyInjection
             .AddClosingData()
             .AddInsightsData()
             .AddAuditData();
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Registers <see cref="OutboxRelayHostedService"/>, which runs the <see cref="IOutboxRelay"/> registered by
+    /// <see cref="AddData"/> in the background (ADR-0008 section 3, task #34), <b>only when</b>
+    /// <c>Outbox:Relay:Enabled</c> is <see langword="true"/>; a missing key means <see langword="false"/> and
+    /// nothing is registered. Producers can enqueue either way. The Api calls it once, after <c>AddData()</c>;
+    /// calling it again adds nothing. The polling interval is <c>Outbox:Relay:PollingInterval</c>
+    /// (<see cref="OutboxRelayOptions.PollingInterval"/>).
+    /// </summary>
+    public static IHostApplicationBuilder AddOutboxRelay(this IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var enabled = builder.Configuration
+            .GetSection(OutboxRelayOptions.SectionName)
+            .GetValue<bool>(nameof(OutboxRelayOptions.Enabled));
+        if (enabled)
+        {
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, OutboxRelayHostedService>());
+        }
 
         return builder;
     }
