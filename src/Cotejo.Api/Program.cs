@@ -1,3 +1,4 @@
+using Cotejo.Api.Http;
 using Cotejo.Application;
 using Cotejo.Cache;
 using Cotejo.Data;
@@ -26,7 +27,18 @@ builder.Services.AddOpenApi(options =>
         return Task.CompletedTask;
     }));
 
+// ADR-0010 section 9: ProblemDetails (no trace id) and the global exception handler.
+builder.Services.AddCotejoProblemDetails();
+
 var app = builder.Build();
+
+// Middleware order matters:
+// 1. UseExceptionHandler first, so it wraps everything below and turns any unhandled exception into a
+//    500 ProblemDetails (the registered IExceptionHandler logs it once at Error).
+// 2. UseStatusCodePages next, so empty 4xx/5xx responses (e.g. unknown route 404) get a ProblemDetails body.
+// 3. Endpoints (health, OpenAPI, Swagger UI, routes) after both.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 // Development only, and only when Database:MigrateOnStartup is true (ADR-0008 section 9). Runs before
 // app.Run(), so before the outbox relay hosted service starts.
