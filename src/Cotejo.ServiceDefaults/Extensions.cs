@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Cotejo.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,6 +7,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.ServiceDiscovery;
 using OpenTelemetry;
+using OpenTelemetry.Context.Propagation;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -51,6 +54,18 @@ public static class Extensions
             logging.IncludeFormattedMessage = true;
             logging.IncludeScopes = true;
         });
+
+        // ADR-0010 section 10 (O5): inbound traceparent/tracestate/baggage never chooses or joins our trace.
+        // Only the hosting instance in DI is replaced; DistributedContextPropagator.Current (outgoing HttpClient) is untouched.
+builder.Services.AddSingleton<DistributedContextPropagator>(
+           _ => new IgnoreInboundContextPropagator(DistributedContextPropagator.Current));
+
+        // The OTel ASP.NET Core instrumentation extracts again with the OTel default propagator, so wrap that too
+        // (once: the call can run per host in tests). Injection is delegated, so outgoing calls are unchanged.
+        if (Propagators.DefaultTextMapPropagator is not IgnoreInboundTextMapPropagator)
+        {
+            Sdk.SetDefaultTextMapPropagator(new IgnoreInboundTextMapPropagator(Propagators.DefaultTextMapPropagator));
+        }
 
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
