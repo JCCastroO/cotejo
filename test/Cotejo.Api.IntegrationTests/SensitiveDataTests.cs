@@ -1,3 +1,4 @@
+using Cotejo.Application.Abstractions.Telemetry;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
@@ -373,9 +374,9 @@ public sealed class SensitiveDataTests(ApiFixture api)
             next(app);
             app.UseEndpoints(endpoints => endpoints.MapPost(
                 PathPrefix + "{mode}",
-                async (string mode, PlantedBody body, ILogger<LoggingTracingBehavior<RecordPayment, Result>> logger, CancellationToken ct) =>
+                async (string mode, PlantedBody body, ILogger<LoggingTracingBehavior<RecordPayment, Result>> logger, ApplicationMetrics metrics, CancellationToken ct) =>
                 {
-                    var behavior = new LoggingTracingBehavior<RecordPayment, Result>(logger);
+                    var behavior = new LoggingTracingBehavior<RecordPayment, Result>(logger, metrics);
                     var result = await behavior.Handle(
                         new RecordPayment(body.DocumentNumber, body.Amount, body.TenantId),
                         (_, _) => mode switch

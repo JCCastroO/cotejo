@@ -1,5 +1,6 @@
 using Cotejo.Application.Abstractions.Behaviors;
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Application.Audit;
 using Cotejo.Application.Closing;
 using Cotejo.Application.Contracts;
@@ -10,6 +11,7 @@ using Cotejo.Application.Reconciliation;
 using Cotejo.Application.Tenancy;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cotejo.Application;
 
@@ -24,6 +26,8 @@ public static class DependencyInjection
     /// handlers and notifications at compile time and generates the registrations.
     /// The logging and tracing behaviour is the first (outermost) entry of <c>PipelineBehaviors</c>; later
     /// behaviours are appended after it.
+    /// The singleton <see cref="ApplicationMetrics"/> needs an <c>IMeterFactory</c> in the container, which
+    /// the generic host provides (ADR-0010 section 6).
     /// Also registers every FluentValidation validator declared in this assembly (ADR-0005),
     /// with the library's default scoped lifetime.
     /// Then calls each module's registration (ADR-0006), which adds the module's
@@ -37,6 +41,8 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<ApplicationMetrics>();
 
         services.AddMediator(options =>
         {

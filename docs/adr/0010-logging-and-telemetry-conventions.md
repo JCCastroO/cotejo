@@ -153,6 +153,11 @@ A failed `Result` of kind `Unexpected` is not an exception; it is logged at Erro
 - Meter `Cotejo.Application`: one histogram **`cotejo.application.request.duration`** (unit `s`, double),
   tags `cotejo.request.name`, `cotejo.module`, `cotejo.request.outcome`, `cotejo.error.kind`. The count comes
   from the histogram; no separate request counter.
+  The behaviour records it once per request (success, failure or exception) through the singleton
+  `ApplicationMetrics`, so all closed generics share one instrument. `cotejo.request.outcome` is `success`,
+  `failure` or `exception`. `cotejo.error.kind` is the `ErrorKind` name and is **only present on `failure`**;
+  it is omitted on success and on exceptions (the outcome already says so, and the exception type is a
+  span/log detail, not a metric tag). The Meter is created via `IMeterFactory`, which the host provides.
 - Meter `Cotejo.Outbox`: counters `cotejo.outbox.messages.published`, `cotejo.outbox.messages.failed`,
   `cotejo.outbox.messages.dead_lettered` (tag `messaging.destination.name` = event type), and an
   observable gauge `cotejo.outbox.messages.pending` whose callback **reads a value cached by the relay on its
