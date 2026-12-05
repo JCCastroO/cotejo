@@ -42,6 +42,7 @@ public static class DependencyInjection
         {
             options.ServiceLifetime = ServiceLifetime.Scoped;
             options.Assemblies = [typeof(DependencyInjection)];
+            options.PipelineBehaviors = [typeof(LoggingTracingBehavior<,>)];
         });
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
