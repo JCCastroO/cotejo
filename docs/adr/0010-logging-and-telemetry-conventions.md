@@ -207,7 +207,18 @@ A failed `Result` of kind `Unexpected` is not an exception; it is logged at Erro
     tenant ids only when grouping logs by tenant is needed, and needs a key-management decision.
 - `EnableSensitiveDataLogging` / `EnableDetailedErrors` are never set outside Development. HTTP query strings
   are redacted and request headers are not captured by the instrumentation (OpenTelemetry instrumentation
-  defaults, **to verify** for 1.18.0 by test).
+  defaults, verified for 1.18.0 by test, task #71). No `EnrichWith*` callback is configured on the ASP.NET Core or
+  HttpClient instrumentation, so no header is copied into a span.
+- **No SQL concatenated with values** (task #71): every value reaches the database as a parameter, so Npgsql/EF
+  span text (`db.query.text`) and the EF command log carry placeholders, never values. Use LINQ, or
+  `FromSql`/`ExecuteSql` with interpolation (parameterised by EF), or explicit parameters. Never `FromSqlRaw` or
+  `ExecuteSqlRaw` with a string built by concatenation or `string.Format`/`$""`. The
+  `Microsoft.EntityFrameworkCore.Database.Command` category is Warning outside Development
+  (`appsettings.json`; Information in `appsettings.Development.json`).
+- Tests of this baseline (task #71) live in `Cotejo.Api.IntegrationTests/SensitiveDataTests.cs` (planted document
+  number, amount and tenant id through the mediator behaviour and the error path; query-string redaction; Npgsql
+  placeholders) and `Cotejo.Data.IntegrationTests/DependencyInjectionTests.cs` (EF switches off in Production).
+  Any new telemetry or error-contract feature extends them.
 
 ### 11. New packages (all MIT, part of .NET / OpenTelemetry), pinned centrally
 
@@ -250,7 +261,8 @@ None of them is an infrastructure package (ArchitectureTests `LayerGraph.Infrast
     references no Cotejo project;
   - no ASP.NET Core type in `Cotejo.Application`; the only `Error` -> ProblemDetails mapping is in `Cotejo.Api`;
   - metric tags only from closed sets;
-  - no payload, header, secret, identifier or `Error.Message` (outside the edge `Unexpected` log) in logs, tags or scopes.
+  - no payload, header, secret, identifier or `Error.Message` (outside the edge `Unexpected` log) in logs, tags or scopes;
+  - no SQL built by concatenating values (`FromSqlRaw`/`ExecuteSqlRaw` with built strings); no customer data in `Error.Message`.
 - `Cotejo.Data` log methods gain explicit `EventId`s (retrofit task).
 - Completion logs at Information for every mediator request add volume; filtered by category if needed.
 
