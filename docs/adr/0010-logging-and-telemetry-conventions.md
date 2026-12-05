@@ -262,6 +262,8 @@ None of them is an infrastructure package (ArchitectureTests `LayerGraph.Infrast
   - no ASP.NET Core type in `Cotejo.Application`; the only `Error` -> ProblemDetails mapping is in `Cotejo.Api`;
   - metric tags only from closed sets;
   - no payload, header, secret, identifier or `Error.Message` (outside the edge `Unexpected` log) in logs, tags or scopes;
+  - a classified value (CPF/CNPJ, name, e-mail, bank account, amount, tenant id) reaches a log parameter only with its
+    classification attribute (`[Personal]` or `[Financial]`, or on a `[LogProperties]` object's properties);
   - no SQL built by concatenating values (`FromSqlRaw`/`ExecuteSqlRaw` with built strings); no customer data in `Error.Message`.
 - `Cotejo.Data` log methods gain explicit `EventId`s (retrofit task).
 - Completion logs at Information for every mediator request add volume; filtered by category if needed.

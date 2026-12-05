@@ -1,8 +1,10 @@
 using Cotejo.Api.Http;
 using Cotejo.Application;
+using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Cache;
 using Cotejo.Data;
 using Cotejo.Transport;
+using Microsoft.Extensions.Compliance.Redaction;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +31,11 @@ builder.Services.AddOpenApi(options =>
 
 // ADR-0010 section 9: ProblemDetails (no trace id) and the global exception handler.
 builder.Services.AddCotejoProblemDetails();
+
+// ADR-0010 section 10 (O7): classified values that reach a log parameter are erased, in every environment.
+builder.Services.AddRedaction(redaction =>
+    redaction.SetRedactor<ErasingRedactor>(CotejoDataTaxonomy.Personal, CotejoDataTaxonomy.Financial));
+builder.Logging.EnableRedaction();
 
 var app = builder.Build();
 
