@@ -1,0 +1,11 @@
+root = true
+
+# Logging rules of ADR-0010 (decision O4), enforced by `dotnet build` for src/ projects only.
+# Test projects (test/) are deliberately not matched by this section.
+[src/**.cs]
+# Use the LoggerMessage delegates / source generator instead of direct logger calls.
+dotnet_diagnostic.CA1848.severity = error
+# The message template must be a constant, not an interpolated or concatenated string.
+dotnet_diagnostic.CA2254.severity = error
+# Use PascalCase named placeholders, not numeric ones.
+dotnet_diagnostic.CA1727.severity = error

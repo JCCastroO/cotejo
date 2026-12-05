@@ -80,16 +80,23 @@ public sealed partial class OutboxRelayHostedService(
     }
 
     [LoggerMessage(
+        EventId = DataLogEvents.OutboxRelayStarted,
         Level = LogLevel.Information,
         Message = "Outbox relay started: polling every {PollingInterval}, batches of {BatchSize}")]
     private partial void LogStarted(TimeSpan pollingInterval, int batchSize);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Outbox relay stopped")]
+    [LoggerMessage(EventId = DataLogEvents.OutboxRelayStopped, Level = LogLevel.Information, Message = "Outbox relay stopped")]
     private partial void LogStopped();
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Outbox relay batch ended with an exception while the host was stopping")]
+    [LoggerMessage(
+        EventId = DataLogEvents.OutboxRelayCancelledWith,
+        Level = LogLevel.Debug,
+        Message = "Outbox relay batch ended with an exception while the host was stopping")]
     private partial void LogCancelledWith(Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Outbox relay tick failed; the next tick retries")]
+    [LoggerMessage(
+        EventId = DataLogEvents.OutboxRelayTickFailed,
+        Level = LogLevel.Error,
+        Message = "Outbox relay tick failed; the next tick retries")]
     private partial void LogTickFailed(Exception exception);
 }

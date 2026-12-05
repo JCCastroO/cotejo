@@ -124,6 +124,7 @@ public sealed partial class EfCoreConsumerExecution(
     }
 
     [LoggerMessage(
+        EventId = DataLogEvents.ConsumerDeliverySkipped,
         Level = LogLevel.Debug,
         Message = "Consumer {ConsumerName} already processed integration event {EventId}; the delivery is skipped")]
     private partial void LogSkipped(string consumerName, Guid eventId);

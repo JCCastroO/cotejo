@@ -90,6 +90,9 @@ internal sealed partial class MessagingDevelopmentSeeder(ILogger<MessagingDevelo
             """,
             cancellationToken);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Development seeder {Seeder} inserted {RowsInserted} rows")]
+    [LoggerMessage(
+        EventId = DataLogEvents.DevelopmentSeeded,
+        Level = LogLevel.Information,
+        Message = "Development seeder {Seeder} inserted {RowsInserted} rows")]
     private static partial void LogSeeded(ILogger logger, string seeder, int rowsInserted);
 }
