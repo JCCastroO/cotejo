@@ -39,7 +39,8 @@ public static class DependencyInjection
     /// Registers the scoped <see cref="IConsumerExecution"/> (<see cref="EfCoreConsumerExecution"/>,
     /// task #32), the consumer idempotency guard the dispatcher resolves in each handler's scope.
     /// Registers the singleton <see cref="IOutboxRelay"/> (<see cref="PostgresOutboxRelay"/>, ADR-0008
-    /// section 3) with its <see cref="OutboxRelayOptions"/> bound from <c>Outbox:Relay</c>. Nothing calls
+    /// section 3) with its <see cref="OutboxRelayOptions"/> bound from <c>Outbox:Relay</c> (batch size and,
+    /// task #33, max attempts and retry backoff; invalid values fail on first use). Nothing calls
     /// it here: running it in the background is the hosted service's job; tests may call it directly.
     /// The relay uses the shared <see cref="IIntegrationEventDispatcher"/> (the same singleton
     /// <c>AddApplication()</c> registers; added here if missing).
@@ -61,7 +62,16 @@ public static class DependencyInjection
             .Bind(builder.Configuration.GetSection(OutboxRelayOptions.SectionName))
             .Validate(
                 options => options.BatchSize > 0,
-                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BatchSize)} must be positive.");
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BatchSize)} must be positive.")
+            .Validate(
+                options => options.MaxAttempts > 0,
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.MaxAttempts)} must be positive.")
+            .Validate(
+                options => options.BaseRetryDelay > TimeSpan.Zero,
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)} must be positive.")
+            .Validate(
+                options => options.MaxRetryDelay >= options.BaseRetryDelay,
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.MaxRetryDelay)} must not be less than {OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)}.");
         builder.Services.AddIntegrationEventDispatcher();
         builder.Services.TryAddSingleton<IOutboxRelay, PostgresOutboxRelay>();
 
