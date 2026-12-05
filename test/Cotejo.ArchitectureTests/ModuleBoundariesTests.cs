@@ -38,6 +38,27 @@ public class ModuleBoundariesTests
     public void ModuleOf_finds_the_module_slice(string? ns, string? module) =>
         ModuleGraph.Boundaries.ModuleOf(ns).Should().Be(module);
 
+    [Theory]
+    [InlineData("Cotejo.Application.Ledger.IntegrationEvents", "Ledger")]
+    [InlineData("Cotejo.Application.Ledger.IntegrationEvents.V2", "Ledger")]
+    [InlineData("Cotejo.Application.Ledger", null)]
+    [InlineData("Cotejo.Domain.Ledger.IntegrationEvents", null)]
+    [InlineData("Cotejo.Application.Abstractions.Messaging", null)]
+    [InlineData(null, null)]
+    public void IntegrationEventsModuleOf_finds_only_the_public_surface(string? ns, string? module) =>
+        ModuleGraph.Boundaries.IntegrationEventsModuleOf(ns).Should().Be(module);
+
+    [Theory]
+    [InlineData("Cotejo.Application.Reconciliation", "Reconciliation")]
+    [InlineData("Cotejo.Application.Reconciliation.Consumers", "Reconciliation")]
+    [InlineData("Cotejo.Application.Reconciliation.IntegrationEvents", "Reconciliation")]
+    [InlineData("Cotejo.Data.Reconciliation", null)]
+    [InlineData("Cotejo.Application.Abstractions", null)]
+    public void IntegrationEventsLayerModuleOf_finds_the_module_slice_of_the_integration_events_layer(
+        string? ns,
+        string? module) =>
+        ModuleGraph.Boundaries.IntegrationEventsLayerModuleOf(ns).Should().Be(module);
+
     [Fact]
     public void FindCycle_reports_a_cycle()
     {

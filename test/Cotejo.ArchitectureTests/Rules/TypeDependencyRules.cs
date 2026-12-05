@@ -111,6 +111,44 @@ public static class TypeDependencyRules
             .Check(architecture);
     }
 
+    /// <summary>
+    /// Fails when a type of <paramref name="subject"/> (optionally only the types in
+    /// <paramref name="inNamespace"/> or below it) depends on a type for which
+    /// <paramref name="violation"/> returns a description. <paramref name="violation"/> receives the
+    /// source type and the dependency target and returns null when the dependency is allowed.
+    /// </summary>
+    public static void ShouldNotDependOnTypes(
+        System.Reflection.Assembly subject,
+        Func<IType, IType, string?> violation,
+        string description,
+        string? inNamespace = null)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(violation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+
+        SubjectTypes(subject, inNamespace).Should()
+            .FollowCustomCondition(
+                type => CheckTypes(type, violation),
+                $"{description} (assembly {subject.GetName().Name})")
+            // No type left to check is a pass; that the rule fails on a violation is proven by the
+            // violation-proof tests.
+            .WithoutRequiringPositiveResults()
+            .Check(ArchitectureOf(subject));
+    }
+
+    private static ConditionResult CheckTypes(IType type, Func<IType, IType, string?> violation)
+    {
+        var offending = type.Dependencies
+            .Select(dependency => violation(type, dependency.Target))
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return new ConditionResult(type, offending.Count == 0, $"depends on {string.Join(", ", offending)}");
+    }
+
     private static ConditionResult CheckCalls(IType type, string declaringType, string methodName)
     {
         var offending = type.Dependencies
