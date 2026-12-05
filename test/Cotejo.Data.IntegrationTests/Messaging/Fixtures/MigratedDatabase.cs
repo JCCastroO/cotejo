@@ -83,13 +83,22 @@ public sealed class MigratedDatabase : IAsyncDisposable
     /// <summary>Every outbox row's relay state, in <c>ORDER BY id</c> order.</summary>
     public Task<List<OutboxState>> ReadOutboxStatesAsync() =>
         QueryAsync(
-            "SELECT id, type, processed_at, attempts, last_error FROM messaging.outbox_messages ORDER BY id",
+            "SELECT id, type, processed_at, attempts, last_error, next_attempt_at, dead_at FROM messaging.outbox_messages ORDER BY id",
             reader => new OutboxState(
                 reader.GetGuid(0),
                 reader.GetString(1),
                 reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
                 reader.GetInt32(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetFieldValue<DateTimeOffset>(5),
+                reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6)));
 }
 
-public sealed record OutboxState(Guid Id, string Type, DateTimeOffset? ProcessedAt, int Attempts, string? LastError);
+public sealed record OutboxState(
+    Guid Id,
+    string Type,
+    DateTimeOffset? ProcessedAt,
+    int Attempts,
+    string? LastError,
+    DateTimeOffset NextAttemptAt,
+    DateTimeOffset? DeadAt);

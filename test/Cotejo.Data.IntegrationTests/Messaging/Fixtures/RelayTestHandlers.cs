@@ -184,3 +184,39 @@ public sealed class GatedChargeHandler(OverlapGate gate) : IIntegrationEventHand
         return Result.Success();
     }
 }
+
+/// <summary>Thrown by <see cref="ThrowingChargeHandler"/>; its type name must appear in <c>last_error</c>.</summary>
+public sealed class RelayTestHandlerException(string message) : Exception(message);
+
+/// <summary>
+/// Singleton settings of <see cref="ThrowingChargeHandler"/>: which charges fail and with what message.
+/// </summary>
+public sealed class ThrowingChargeSettings
+{
+    public const string DefaultMessage = "relay test handler blew up";
+
+    /// <summary>Charge ids that make the handler throw; every other charge succeeds.</summary>
+    public HashSet<string> FailingChargeIds { get; } = [];
+
+    public string Message { get; set; } = DefaultMessage;
+}
+
+/// <summary>Records every delivery, then throws <see cref="RelayTestHandlerException"/> for the configured charges.</summary>
+public sealed class ThrowingChargeHandler(DeliveryJournal journal, ThrowingChargeSettings settings)
+    : IIntegrationEventHandler<RelayTestChargeRecorded>
+{
+    public const string Name = "closing.relay-test-throwing-charge";
+
+    public string ConsumerName => Name;
+
+    public ValueTask<Result> HandleAsync(RelayTestChargeRecorded integrationEvent, CancellationToken cancellationToken)
+    {
+        journal.Record(Name, integrationEvent);
+        if (settings.FailingChargeIds.Contains(integrationEvent.ChargeId))
+        {
+            throw new RelayTestHandlerException(settings.Message);
+        }
+
+        return ValueTask.FromResult(Result.Success());
+    }
+}

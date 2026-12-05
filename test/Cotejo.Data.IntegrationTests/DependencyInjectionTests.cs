@@ -153,6 +153,42 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
+    public void AddData_binds_the_relay_retry_settings_from_Outbox_Relay()
+    {
+        var builder = CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Outbox:Relay:MaxAttempts"] = "4",
+            ["Outbox:Relay:BaseRetryDelay"] = "00:00:02",
+            ["Outbox:Relay:MaxRetryDelay"] = "00:01:00",
+        });
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<OutboxRelayOptions>>().Value;
+        options.MaxAttempts.Should().Be(4);
+        options.BaseRetryDelay.Should().Be(TimeSpan.FromSeconds(2));
+        options.MaxRetryDelay.Should().Be(TimeSpan.FromMinutes(1));
+    }
+
+    [Theory]
+    [InlineData("Outbox:Relay:MaxAttempts", "0", "*MaxAttempts must be positive*")]
+    [InlineData("Outbox:Relay:BaseRetryDelay", "00:00:00", "*BaseRetryDelay must be positive*")]
+    [InlineData("Outbox:Relay:MaxRetryDelay", "00:00:01", "*MaxRetryDelay must not be less than*BaseRetryDelay*")]
+    public void AddData_rejects_invalid_relay_retry_settings(string key, string value, string expectedMessage)
+    {
+        var builder = CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [key] = value });
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider();
+        var act = () => provider.GetRequiredService<IOptions<OutboxRelayOptions>>().Value;
+        act.Should().Throw<OptionsValidationException>().WithMessage(expectedMessage);
+    }
+
+    [Fact]
     public void AddData_keeps_a_TimeProvider_registered_before_it()
     {
         var builder = CreateBuilder();

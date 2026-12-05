@@ -147,7 +147,7 @@ public sealed class PostgresOutboxRelayTests(PostgreSqlFixture postgres) : IAsyn
     [Theory]
     [InlineData("ledger.relay-test-unknown.v1", """{"eventId":"0193a5c0-0000-7000-8000-000000000001"}""", IntegrationEventRegistry.UnknownTypeCode)]
     [InlineData(RelayTestEvents.ChargeRecordedName, """{"chargeId":42}""", IntegrationEventRegistry.InvalidPayloadCode)]
-    public async Task Unknown_type_or_undeserializable_payload_is_logged_as_an_error_and_left_unprocessed(
+    public async Task Unknown_type_or_undeserializable_payload_is_logged_as_an_error_and_dead_lettered_immediately(
         string type,
         string payload,
         string expectedErrorCode)
@@ -178,13 +178,18 @@ public sealed class PostgresOutboxRelayTests(PostgreSqlFixture postgres) : IAsyn
         var bad = states.Single(state => state.Id == badId);
         bad.ProcessedAt.Should().BeNull();
         bad.Attempts.Should().Be(1);
+        bad.DeadAt.Should().Be(RelayTestHost.ClockNow, "retrying cannot fix an unknown type or a bad payload (task #33)");
         bad.LastError.Should().StartWith(expectedErrorCode);
         states.Single(state => state.Id == good.EventId).ProcessedAt.Should().NotBeNull("one bad message does not block the batch");
         host.Logs.Entries.Should().Contain(entry =>
             entry.Category == typeof(PostgresOutboxRelay).FullName
             && entry.Level == LogLevel.Error
             && entry.Message.Contains(badId.ToString(), StringComparison.Ordinal)
-            && entry.Message.Contains(expectedErrorCode, StringComparison.Ordinal));
+            && entry.Message.Contains(expectedErrorCode, StringComparison.Ordinal)
+            && entry.Message.Contains("dead-lettered", StringComparison.Ordinal));
+
+        (await host.Relay.ProcessBatchAsync(CancellationToken.None)).Should().Be(0, "a dead message is never claimed again");
+        (await _database.ReadOutboxStatesAsync()).Single(state => state.Id == badId).Attempts.Should().Be(1);
     }
 
     [Fact]

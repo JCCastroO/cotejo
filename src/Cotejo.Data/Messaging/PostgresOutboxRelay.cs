@@ -26,12 +26,20 @@ namespace Cotejo.Data.Messaging;
 /// uses one claim connection plus one per running handler.
 /// </para>
 /// <para>
-/// A message is marked processed (<c>processed_at</c>) only when every handler succeeded. Otherwise it
-/// stays pending with <c>attempts</c> incremented and <c>last_error</c> set, and is claimed again by a
-/// later batch: retries, backoff and dead-lettering are a follow-up. A message whose type is unknown or
-/// whose payload cannot be deserialized is logged as an error and left pending the same way. A crash
-/// after a handler commits and before the claim commits redelivers the message, so consumers must be
-/// idempotent.
+/// A message is marked processed (<c>processed_at</c>) only when every handler succeeded. Otherwise
+/// (task #33) <c>attempts</c> is incremented, <c>last_error</c> is set to the failures (exception type
+/// and message, or error code and message; NUL and lone surrogates replaced with U+FFFD; truncated to
+/// <see cref="MaxLastErrorLength"/> characters) and
+/// <c>next_attempt_at</c> is moved to now plus <see cref="OutboxRetryBackoff"/> of the new attempt count,
+/// so the message is claimed again only after its backoff. When the new attempt count reaches
+/// <see cref="OutboxRelayOptions.MaxAttempts"/>, <c>dead_at</c> is set instead and the message is never
+/// claimed again. A message whose type is unknown or whose payload cannot be deserialized cannot succeed
+/// on a retry, so it is dead-lettered at once. One failing message never stops the rest of the batch.
+/// "Now" is the injected <see cref="TimeProvider"/>, the same clock that stamps <c>processed_at</c>.
+/// </para>
+/// <para>
+/// A crash after a handler commits and before the claim commits redelivers the message, so consumers
+/// must be idempotent.
 /// </para>
 /// </remarks>
 public sealed partial class PostgresOutboxRelay(
@@ -42,14 +50,17 @@ public sealed partial class PostgresOutboxRelay(
     IOptions<OutboxRelayOptions> options,
     ILogger<PostgresOutboxRelay> logger) : IOutboxRelay
 {
+    /// <summary>The most characters stored in <c>last_error</c>; longer errors are truncated.</summary>
+    public const int MaxLastErrorLength = 2000;
+
     /// <inheritdoc />
     public async Task<int> ProcessBatchAsync(CancellationToken cancellationToken)
     {
-        var batchSize = options.Value.BatchSize;
-        if (batchSize <= 0)
+        var settings = options.Value;
+        if (settings.BatchSize <= 0)
         {
             throw new InvalidOperationException(
-                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BatchSize)} must be positive; it is {batchSize}.");
+                $"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BatchSize)} must be positive; it is {settings.BatchSize}.");
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -57,11 +68,11 @@ public sealed partial class PostgresOutboxRelay(
         var strategy = dbContext.Database.CreateExecutionStrategy();
 
         return await strategy.ExecuteAsync(
-            token => ClaimAndDispatchAsync(dbContext, batchSize, token),
+            token => ClaimAndDispatchAsync(dbContext, settings, token),
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<int> ClaimAndDispatchAsync(CotejoDbContext dbContext, int batchSize, CancellationToken cancellationToken)
+    private async Task<int> ClaimAndDispatchAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -73,7 +84,7 @@ public sealed partial class PostgresOutboxRelay(
                 FROM messaging.outbox_messages
                 WHERE processed_at IS NULL AND dead_at IS NULL AND next_attempt_at <= now()
                 ORDER BY id
-                LIMIT {batchSize}
+                LIMIT {settings.BatchSize}
                 FOR UPDATE SKIP LOCKED
                 """)
             .AsNoTracking()
@@ -82,22 +93,22 @@ public sealed partial class PostgresOutboxRelay(
 
         foreach (var message in messages)
         {
-            await DeliverAsync(dbContext, message, cancellationToken).ConfigureAwait(false);
+            await DeliverAsync(dbContext, settings, message, cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return messages.Count;
     }
 
-    private async Task DeliverAsync(CotejoDbContext dbContext, OutboxMessage message, CancellationToken cancellationToken)
+    private async Task DeliverAsync(CotejoDbContext dbContext, OutboxRelayOptions settings, OutboxMessage message, CancellationToken cancellationToken)
     {
         var deserialized = registry.Deserialize(message.Type, message.Payload);
         if (deserialized.IsFailure)
         {
             LogUndeliverable(message.Id, message.Type, deserialized.Error.Code, deserialized.Error.Message);
-            await RecordFailureAsync(
+            await DeadLetterAsync(
                 dbContext,
-                message.Id,
+                message,
                 $"{deserialized.Error.Code}: {deserialized.Error.Message}",
                 cancellationToken).ConfigureAwait(false);
             return;
@@ -121,24 +132,99 @@ public sealed partial class PostgresOutboxRelay(
             LogHandlerFailed(failure.Exception, message.Id, message.Type, failure.ConsumerName, failure.HandlerType.FullName, failure.ErrorMessage);
         }
 
-        var lastError = string.Join(
-            "; ",
-            failures.Select(failure => $"{failure.ConsumerName ?? failure.HandlerType.FullName}: {failure.ErrorMessage}"));
-        await RecordFailureAsync(dbContext, message.Id, lastError, cancellationToken).ConfigureAwait(false);
-    }
+        var lastError = string.Join("; ", failures.Select(DescribeFailure));
+        var attempts = message.Attempts + 1;
+        if (attempts >= settings.MaxAttempts)
+        {
+            LogDeadLettered(message.Id, message.Type, attempts);
+            await DeadLetterAsync(dbContext, message, lastError, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
-    private static Task RecordFailureAsync(CotejoDbContext dbContext, Guid messageId, string lastError, CancellationToken cancellationToken) =>
-        dbContext.Set<OutboxMessage>()
-            .Where(row => row.Id == messageId)
+        var nextAttemptAt = timeProvider.GetUtcNow() + OutboxRetryBackoff.Delay(attempts, settings.BaseRetryDelay, settings.MaxRetryDelay);
+        var storableError = ToStorableLastError(lastError);
+        await dbContext.Set<OutboxMessage>()
+            .Where(row => row.Id == message.Id)
             .ExecuteUpdateAsync(
                 setters => setters
-                    .SetProperty(row => row.Attempts, row => row.Attempts + 1)
-                    .SetProperty(row => row.LastError, lastError),
+                    .SetProperty(row => row.Attempts, attempts)
+                    .SetProperty(row => row.LastError, storableError)
+                    .SetProperty(row => row.NextAttemptAt, nextAttemptAt),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private Task DeadLetterAsync(CotejoDbContext dbContext, OutboxMessage message, string lastError, CancellationToken cancellationToken)
+    {
+        var attempts = message.Attempts + 1;
+        var deadAt = timeProvider.GetUtcNow();
+        var storableError = ToStorableLastError(lastError);
+        return dbContext.Set<OutboxMessage>()
+            .Where(row => row.Id == message.Id)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(row => row.Attempts, attempts)
+                    .SetProperty(row => row.LastError, storableError)
+                    .SetProperty(row => row.DeadAt, deadAt),
                 cancellationToken);
+    }
+
+    private static string DescribeFailure(IntegrationEventHandlerResult failure)
+    {
+        var consumer = failure.ConsumerName ?? failure.HandlerType.FullName;
+        return failure.Exception is null
+            ? $"{consumer}: {failure.ErrorMessage}"
+            : $"{consumer}: {failure.Exception.GetType().FullName}: {failure.Exception.Message}";
+    }
+
+    /// <summary>
+    /// Makes an error storable in <c>last_error</c> (PostgreSQL <c>text</c>): replaces NUL (<c>\0</c>, rejected
+    /// by PostgreSQL with SQLSTATE 22021) and lone UTF-16 surrogates (not valid UTF-8) with U+FFFD, then
+    /// truncates to <see cref="MaxLastErrorLength"/> without cutting a surrogate pair. Any error text
+    /// therefore writes cleanly, so a failure UPDATE never aborts the claim transaction and rolls back the
+    /// rest of the batch.
+    /// </summary>
+    private static string ToStorableLastError(string error)
+    {
+        // One character past the limit is enough to know whether the last kept one starts a pair.
+        var span = error.AsSpan(0, Math.Min(error.Length, MaxLastErrorLength + 1));
+        var chars = new char[span.Length];
+        for (var i = 0; i < span.Length; i++)
+        {
+            var c = span[i];
+            if (c == '\0')
+            {
+                chars[i] = '�';
+            }
+            else if (char.IsHighSurrogate(c) && i + 1 < span.Length && char.IsLowSurrogate(span[i + 1]))
+            {
+                chars[i] = c;
+                chars[++i] = span[i];
+            }
+            else if (char.IsSurrogate(c))
+            {
+                // Lone (or reversed) surrogate. One cut off by the span end sits past the limit and is dropped below.
+                chars[i] = '�';
+            }
+            else
+            {
+                chars[i] = c;
+            }
+        }
+
+        var length = chars.Length;
+        if (length > MaxLastErrorLength)
+        {
+            // Do not cut a (now always valid) surrogate pair in half.
+            length = char.IsHighSurrogate(chars[MaxLastErrorLength - 1]) ? MaxLastErrorLength - 1 : MaxLastErrorLength;
+        }
+
+        return new string(chars, 0, length);
+    }
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "Outbox message {MessageId} of type {EventType} cannot be delivered and stays unprocessed: {ErrorCode} {ErrorMessage}")]
+        Message = "Outbox message {MessageId} of type {EventType} cannot be delivered and is dead-lettered: {ErrorCode} {ErrorMessage}")]
     private partial void LogUndeliverable(Guid messageId, string eventType, string errorCode, string errorMessage);
 
     [LoggerMessage(
@@ -151,6 +237,11 @@ public sealed partial class PostgresOutboxRelay(
         string? consumerName,
         string? handlerType,
         string? errorMessage);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Outbox message {MessageId} of type {EventType} failed {Attempts} attempt(s) and is dead-lettered")]
+    private partial void LogDeadLettered(Guid messageId, string eventType, int attempts);
 
     [LoggerMessage(
         Level = LogLevel.Debug,
