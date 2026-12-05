@@ -23,6 +23,23 @@ public static class IntegrationEventServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Adds the <see cref="IIntegrationEventDispatcher"/> as a singleton <see cref="IntegrationEventDispatcher"/>
+    /// if the collection has none yet. It creates its own scope per handler, so it does not depend on a
+    /// scope itself. Called by <c>AddApplication()</c>; safe to call more than once.
+    /// </summary>
+    public static IServiceCollection AddIntegrationEventDispatcher(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(IIntegrationEventDispatcher)))
+        {
+            services.AddSingleton<IIntegrationEventDispatcher, IntegrationEventDispatcher>();
+        }
+
+        return services;
+    }
+
+    /// <summary>
     /// Registers <typeparamref name="TEvent"/> under <paramref name="name"/> in the collection's
     /// registry, adding the registry if needed. The registry rules are checked immediately, so an
     /// invalid or duplicated registration fails at startup.
