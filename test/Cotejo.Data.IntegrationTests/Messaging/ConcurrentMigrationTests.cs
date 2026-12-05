@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data;
 using Cotejo.Data.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -6,8 +7,12 @@ using Npgsql;
 namespace Cotejo.Data.IntegrationTests.Messaging;
 
 /// <summary>
-/// ADR-0008 section 9 asked the first migration task to verify that the Npgsql provider supports the
-/// EF Core 9+ migration lock, so two instances migrating together apply each migration once.
+/// Two instances migrating the same database together must apply each migration once. EF Core's own
+/// migration lock does not guarantee it with the Npgsql provider: its
+/// <c>LOCK TABLE messaging."__EFMigrationsHistory"</c> is released when each migration's transaction
+/// commits, so with two or more pending migrations a second instance can apply a migration the first one
+/// is applying (task #32). <see cref="CotejoMigrations.MigrateCotejoDatabaseAsync"/> serializes whole
+/// runs with a session advisory lock instead.
 /// </summary>
 [Collection(PostgreSqlCollection.Name)]
 public sealed class ConcurrentMigrationTests(PostgreSqlFixture postgres) : IAsyncLifetime
@@ -38,25 +43,60 @@ public sealed class ConcurrentMigrationTests(PostgreSqlFixture postgres) : IAsyn
     }
 
     [Fact]
-    public async Task Two_contexts_migrating_together_take_the_history_lock_and_apply_each_migration_once()
+    public async Task Two_contexts_migrating_together_take_the_advisory_lock_and_apply_each_migration_once()
     {
         var log = new ConcurrentQueue<string>();
         await using var first = CreateContext(log);
         await using var second = CreateContext(log);
+        first.Database.GetMigrations().Should().HaveCountGreaterThan(1, "the race only shows with several pending migrations");
 
-        await Task.WhenAll(first.Database.MigrateAsync(), second.Database.MigrateAsync());
+        await Task.WhenAll(
+            first.Database.MigrateCotejoDatabaseAsync(CancellationToken.None),
+            second.Database.MigrateCotejoDatabaseAsync(CancellationToken.None));
 
-        log.Should().Contain(entry => entry.Contains(
-            "LOCK TABLE messaging.\"__EFMigrationsHistory\" IN ACCESS EXCLUSIVE MODE", StringComparison.Ordinal));
+        Executed(log, "pg_advisory_lock").Should().Be(2, "each run takes the session lock once");
+        Executed(log, "pg_advisory_unlock").Should().Be(2, "each run releases it");
         var applied = await ReadHistoryAsync();
         applied.Should().Equal(first.Database.GetMigrations());
+        (await CountAdvisoryLocksAsync()).Should().Be(0, "the lock is released when the run ends");
     }
+
+    [Fact]
+    public async Task Closes_the_connection_it_opened_and_keeps_open_a_connection_the_caller_opened()
+    {
+        await using var closed = CreateContext(new ConcurrentQueue<string>());
+        await closed.Database.MigrateCotejoDatabaseAsync(CancellationToken.None);
+        closed.Database.GetDbConnection().State.Should().Be(ConnectionState.Closed);
+
+        await using var open = CreateContext(new ConcurrentQueue<string>());
+        await open.Database.OpenConnectionAsync();
+        await open.Database.MigrateCotejoDatabaseAsync(CancellationToken.None);
+        open.Database.GetDbConnection().State.Should().Be(ConnectionState.Open);
+        (await open.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_lock_key_is_a_fixed_constant() =>
+        CotejoMigrations.AdvisoryLockKey.Should().Be(0x436F74656A6F4D67L, "changing it lets old and new instances migrate together");
+
+    private static int Executed(IEnumerable<string> log, string sql) =>
+        log.Count(entry => entry.Contains("Executed DbCommand", StringComparison.Ordinal) && entry.Contains(sql, StringComparison.Ordinal));
 
     private CotejoDbContext CreateContext(ConcurrentQueue<string> log) =>
         new(new DbContextOptionsBuilder<CotejoDbContext>()
             .UseNpgsql(_connectionString, CotejoDbContextOptions.ConfigureNpgsql)
             .LogTo(log.Enqueue, [DbLoggerCategory.Database.Command.Name])
             .Options);
+
+    private async Task<long> CountAdvisoryLocksAsync()
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+            connection);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
 
     private async Task<List<string>> ReadHistoryAsync()
     {

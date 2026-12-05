@@ -33,8 +33,11 @@ namespace Cotejo.Application.Abstractions.Messaging;
 /// handler's own timeout) is a handler failure.
 /// </para>
 /// <para>
-/// Not part of this class yet (ADR-0008, follow-up tasks): the per-handler transaction and the
-/// idempotency guard keyed by <see cref="IIntegrationEvent.EventId"/> and the consumer name.
+/// Every handler runs through the <see cref="IConsumerExecution"/> resolved in its own scope (task #32),
+/// keyed by the handler's stable <see cref="IIntegrationEventHandler{TEvent}.ConsumerName"/> and the
+/// event's <see cref="IIntegrationEvent.EventId"/>: the guard wraps the handler in its own transaction
+/// and skips it when that consumer already processed the event. A guard that cannot be resolved fails
+/// the handler's delivery; a handler never runs unguarded. A skipped handler is a success.
 /// </para>
 /// </remarks>
 public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
@@ -125,7 +128,12 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
         {
             var handler = services.GetRequiredService(handlerType);
             consumerName = invoker.ConsumerName(handler);
-            var result = await invoker.HandleAsync(handler, integrationEvent, cancellationToken).ConfigureAwait(false);
+            var guard = services.GetRequiredService<IConsumerExecution>();
+            var result = await guard.RunOnceAsync(
+                consumerName,
+                integrationEvent.EventId,
+                token => invoker.HandleAsync(handler, integrationEvent, token),
+                cancellationToken).ConfigureAwait(false);
 
             return result.IsSuccess
                 ? IntegrationEventHandlerResult.Success(handlerType, consumerName)
