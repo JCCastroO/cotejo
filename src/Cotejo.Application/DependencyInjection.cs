@@ -27,7 +27,9 @@ public static class DependencyInjection
     /// <see cref="Modules.ModuleDescriptor"/> to the module catalogue. Module registrations never
     /// call <c>AddMediator</c>: the single call here already covers every module's handlers.
     /// The single <see cref="IntegrationEventRegistry"/> (ADR-0008) is added before the modules, which
-    /// register their integration events in it with <c>AddIntegrationEvent</c>.
+    /// register their integration events in it with <c>AddIntegrationEvent</c>. The singleton
+    /// <see cref="IIntegrationEventDispatcher"/> delivers integration events to the consumer handlers,
+    /// each in its own DI scope.
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
@@ -42,6 +44,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 
         services.AddIntegrationEventRegistry();
+        services.AddIntegrationEventDispatcher();
 
         services
             .AddTenancy()
