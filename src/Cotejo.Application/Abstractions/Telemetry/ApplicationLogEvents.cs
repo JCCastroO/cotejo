@@ -1,0 +1,20 @@
+namespace Cotejo.Application.Abstractions.Telemetry;
+
+/// <summary>
+/// Event ids of <c>Cotejo.Application</c> log messages (ADR-0010 section 3, range 2000-2999;
+/// 2000-2099 are the shared kernel behaviours). Kept in one place so duplicates are visible in review.
+/// </summary>
+public static class ApplicationLogEvents
+{
+    /// <summary>A mediator request started.</summary>
+    public const int RequestStarted = 2000;
+
+    /// <summary>A mediator request completed with a success.</summary>
+    public const int RequestSucceeded = 2001;
+
+    /// <summary>A mediator request completed with a failed <c>Result</c>.</summary>
+    public const int RequestFailed = 2002;
+
+    /// <summary>A mediator request completed with an exception.</summary>
+    public const int RequestThrew = 2003;
+}

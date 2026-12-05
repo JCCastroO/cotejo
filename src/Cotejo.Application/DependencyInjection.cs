@@ -1,3 +1,4 @@
+using Cotejo.Application.Abstractions.Behaviors;
 using Cotejo.Application.Abstractions.Messaging;
 using Cotejo.Application.Audit;
 using Cotejo.Application.Closing;
@@ -21,6 +22,8 @@ public static class DependencyInjection
     /// Registers the mediator (ADR-0001) with a scoped lifetime, so handlers can depend on scoped
     /// services such as a DbContext. The source generator scans only this assembly for requests,
     /// handlers and notifications at compile time and generates the registrations.
+    /// The logging and tracing behaviour is the first (outermost) entry of <c>PipelineBehaviors</c>; later
+    /// behaviours are appended after it.
     /// Also registers every FluentValidation validator declared in this assembly (ADR-0005),
     /// with the library's default scoped lifetime.
     /// Then calls each module's registration (ADR-0006), which adds the module's
