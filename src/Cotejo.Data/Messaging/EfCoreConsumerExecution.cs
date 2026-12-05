@@ -116,8 +116,10 @@ public sealed partial class EfCoreConsumerExecution(
             throw;
         }
 
-        await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        // The handler's failure is the outcome, even if the token was cancelled meanwhile: clear first and
+        // roll back without the token, so a cancellation cannot replace the result or skip the clean-up.
         dbContext.ChangeTracker.Clear();
+        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         return result;
     }
 

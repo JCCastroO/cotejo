@@ -217,6 +217,30 @@ public sealed class EfCoreConsumerExecutionTests(PostgreSqlFixture postgres) : I
     }
 
     [Fact]
+    public async Task A_failed_result_returned_after_the_token_is_cancelled_is_returned_and_the_tracker_is_cleared()
+    {
+        await _database.ExecuteAsync(TestBusinessRow.CreateTableSql);
+        var eventId = Guid.CreateVersion7();
+        await using var context = CreateContextWithBusinessRows();
+        var guard = CreateGuard(context);
+        using var cancellation = new CancellationTokenSource();
+
+        var result = await guard.RunOnceAsync("reconciliation.guard-test-tracked", eventId, async _ =>
+        {
+            context.Add(new TestBusinessRow(Guid.CreateVersion7(), "tracked"));
+            await cancellation.CancelAsync();
+            return Result.Failure(Error.Unexpected(GuardOutcomeSwitch.ErrorCode, "failed while cancelling"));
+        }, cancellation.Token);
+
+        result.IsFailure.Should().BeTrue("the handler's own failure is the outcome, not a cancellation");
+        result.Error.Code.Should().Be(GuardOutcomeSwitch.ErrorCode);
+        context.ChangeTracker.Entries().Should().BeEmpty();
+        context.Database.CurrentTransaction.Should().BeNull("the transaction is rolled back");
+        (await CountBusinessRowsAsync()).Should().Be(0);
+        (await GuardSideEffects.ReadKeysAsync(_database)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Rejects_a_blank_consumer_name_and_a_null_handler()
     {
         await using var context = CreateContextWithBusinessRows();
