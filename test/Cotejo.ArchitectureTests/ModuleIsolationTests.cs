@@ -113,6 +113,14 @@ public class ModuleIsolationTests
             requireTypes: false);
 
     [Fact]
+    public void Data_seeding_seam_references_no_module_namespace_and_no_seeder() =>
+        TypeDependencyRules.ShouldNotDependOnNamespaces(
+            Load(LayerGraph.Data),
+            $"{LayerGraph.Data}.Seeding",
+            new NamespaceSet([.. ModuleGraph.Boundaries.AllModuleNamespaces().Forbidden, $"{LayerGraph.Data}.Messaging"]),
+            "ADR-0008 section 9 (task #56): the seeder seam and runner know no module and no concrete seeder");
+
+    [Fact]
     public void Notification_handlers_handle_only_domain_events_of_their_own_module() =>
         NotificationHandlerRules.ShouldHandleOnlyOwnModuleDomainEvents(
             Load(LayerGraph.Application),

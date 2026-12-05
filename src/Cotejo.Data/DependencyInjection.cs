@@ -7,6 +7,7 @@ using Cotejo.Data.Insights;
 using Cotejo.Data.Ledger;
 using Cotejo.Data.Messaging;
 using Cotejo.Data.Reconciliation;
+using Cotejo.Data.Seeding;
 using Cotejo.Data.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -80,6 +81,9 @@ public static class DependencyInjection
         builder.Services.AddIntegrationEventDispatcher();
         builder.Services.TryAddSingleton<IOutboxRelay, PostgresOutboxRelay>();
 
+        // Development seeders (task #56); each module's Add<Module>Data() adds its own the same way.
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevelopmentSeeder, MessagingDevelopmentSeeder>());
+
         builder.Services
             .AddTenancyData()
             .AddContractsData()
@@ -124,6 +128,9 @@ public static class DependencyInjection
     /// advisory lock) inside <c>CreateExecutionStrategy()</c>, in a DI scope of its own, and never calls
     /// <c>Database.MigrateAsync()</c> directly. The Api calls it after <c>Build()</c> and before <c>Run()</c>, so
     /// before the outbox relay hosted service starts. The database must already exist.
+    /// After a successful migration it also runs every registered development seeder (task #56), but only
+    /// when <c>Database:SeedOnStartup</c> is <see langword="true"/> too (a missing key means <see langword="false"/>);
+    /// nothing is seeded when the migration throws.
     /// </summary>
     public static async Task ApplyCotejoMigrationsAsync(this IHost host, CancellationToken cancellationToken = default)
     {
@@ -143,8 +150,17 @@ public static class DependencyInjection
             await context.Database.CreateExecutionStrategy()
                 .ExecuteAsync(ct => context.Database.MigrateCotejoDatabaseAsync(ct), cancellationToken)
                 .ConfigureAwait(false);
+
+            if (configuration.GetValue<bool>(SeedOnStartupKey))
+            {
+                await DevelopmentSeedRunner.RunAsync(
+                    context,
+                    scope.ServiceProvider.GetServices<IDevelopmentSeeder>(),
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
     private const string MigrateOnStartupKey = "Database:MigrateOnStartup";
+    private const string SeedOnStartupKey = "Database:SeedOnStartup";
 }

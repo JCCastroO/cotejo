@@ -22,6 +22,13 @@ public sealed class OutboxRelayHostingTests(ApiFixture api)
     }
 
     [Fact]
+    public void Factory_disables_development_seeding_explicitly_and_the_shared_database_is_not_seeded()
+    {
+        CotejoApiFactory.DatabaseSeedOnStartup.Should().Be("false");
+        api.Factory.Services.GetRequiredService<IConfiguration>()["Database:SeedOnStartup"].Should().Be("false");
+    }
+
+    [Fact]
     public void Api_runs_no_outbox_relay_hosted_service_while_the_flag_is_false()
     {
         api.Factory.Services.GetServices<IHostedService>().OfType<OutboxRelayHostedService>().Should().BeEmpty();
