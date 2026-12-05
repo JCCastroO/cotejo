@@ -209,9 +209,19 @@ Added by task #28 (does not change the decision above).
   `CotejoDesignTimeDbContextFactory` builds the context (`ConnectionStrings__cotejo` when set,
   otherwise a password-less `localhost` placeholder).
 - Migration lock (EF Core 9+), verified against Npgsql EF 10.0.4 and PostgreSQL 18.6: `MigrateAsync`
-  runs `LOCK TABLE messaging."__EFMigrationsHistory" IN ACCESS EXCLUSIVE MODE` in its transaction, and
-  two contexts migrating the same database together apply each migration once
-  (`ConcurrentMigrationTests`).
+  runs `LOCK TABLE messaging."__EFMigrationsHistory" IN ACCESS EXCLUSIVE MODE` in its transaction.
+  **Corrected by task #32:** that table lock is released when each migration's transaction commits, so
+  it does not serialize a whole run. With one pending migration two contexts happened to apply it once;
+  with two or more, a second context takes the lock after the first migration, sees the next one as
+  pending and applies it together with the first context (`42P07 relation already exists`). Concurrency
+  is therefore guaranteed by a PostgreSQL **session advisory lock** instead:
+  `CotejoMigrations.MigrateCotejoDatabaseAsync(this DatabaseFacade, CancellationToken)` in `Cotejo.Data`
+  opens the context's connection, runs `SELECT pg_advisory_lock(CotejoMigrations.AdvisoryLockKey)`, runs
+  `MigrateAsync` on that connection and releases the lock with `pg_advisory_unlock` (PostgreSQL also
+  releases it if the session ends). Every runtime migrate path must call it, never `MigrateAsync`
+  directly; `ConcurrentMigrationTests` checks that two contexts migrating together through it apply
+  each migration once. Migration bundles and SQL scripts applied by a deployment step do not take this
+  lock and must not run concurrently with each other or with a migrating instance.
 - `CotejoDbContext` keeps its single `DbContextOptions<CotejoDbContext>` constructor (pooling note of
   task #10). Provider options shared by `AddData`, the design-time factory and the tests (today only
   the migrations history table `messaging."__EFMigrationsHistory"`) live in

@@ -36,7 +36,7 @@ public sealed class MigratedDatabase : IAsyncDisposable
             .UseNpgsql(connectionString, CotejoDbContextOptions.ConfigureNpgsql)
             .Options))
         {
-            await context.Database.MigrateAsync();
+            await context.Database.MigrateCotejoDatabaseAsync(CancellationToken.None);
         }
 
         return new MigratedDatabase(adminConnectionString, databaseName, connectionString);

@@ -348,6 +348,16 @@ Implementation note (task #28, does not change the decision): migrations live in
 the Design package version and the Npgsql migration lock are verified and recorded in the ADR-0005
 implementation note of task #28.
 
+Implementation note (task #32, corrects the migration-lock bullet above): the EF Core lock does **not**
+keep two instances from applying the same migration with the Npgsql provider. Its
+`LOCK TABLE messaging."__EFMigrationsHistory"` is released when each migration's transaction commits, so
+with two or more pending migrations a second instance applies a migration the first one is still
+applying. Concurrent runs are serialized by a PostgreSQL session advisory lock taken by
+`CotejoMigrations.MigrateCotejoDatabaseAsync(this DatabaseFacade, CancellationToken)` in `Cotejo.Data`
+(see the ADR-0005 note). `ApplyCotejoMigrationsAsync` must call it instead of `Database.MigrateAsync()`
+(it does not exist yet; its task adds it). Migration bundles and SQL scripts do not take the advisory
+lock; the deployment step must not run them concurrently.
+
 ## Alternatives considered
 
 - **Mediator notifications for integration events**: no code to write, but `ForeachAwaitPublisher`
