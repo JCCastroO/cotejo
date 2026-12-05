@@ -39,14 +39,16 @@ public sealed class RelayTestHost : IDisposable
     /// <param name="batchSize">Sets <c>Outbox:Relay:BatchSize</c>; <see langword="null"/> keeps the default.</param>
     /// <param name="maxAttempts">Sets <c>Outbox:Relay:MaxAttempts</c>; <see langword="null"/> keeps the default.</param>
     /// <param name="clock">The host's <see cref="TimeProvider"/>; <see langword="null"/> uses a clock frozen at <see cref="ClockNow"/>.</param>
-    /// <param name="baseRetryDelay">Sets <c>Outbox:Relay:BaseRetryDelay</c> (at most the default 15 min cap); <see langword="null"/> keeps the default.</param>
+    /// <param name="baseRetryDelay">Sets <c>Outbox:Relay:BaseRetryDelay</c> (at most the cap); <see langword="null"/> keeps the default.</param>
+    /// <param name="maxRetryDelay">Sets <c>Outbox:Relay:MaxRetryDelay</c>, the backoff cap; <see langword="null"/> keeps the default 15 min.</param>
     public static RelayTestHost Create(
         string connectionString,
         Action<IServiceCollection>? configureServices = null,
         int? batchSize = null,
         int? maxAttempts = null,
         TimeProvider? clock = null,
-        TimeSpan? baseRetryDelay = null)
+        TimeSpan? baseRetryDelay = null,
+        TimeSpan? maxRetryDelay = null)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         var settings = new Dictionary<string, string?>
@@ -66,6 +68,11 @@ public sealed class RelayTestHost : IDisposable
         if (baseRetryDelay is not null)
         {
             settings[$"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.BaseRetryDelay)}"] = baseRetryDelay.Value.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (maxRetryDelay is not null)
+        {
+            settings[$"{OutboxRelayOptions.SectionName}:{nameof(OutboxRelayOptions.MaxRetryDelay)}"] = maxRetryDelay.Value.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         builder.Configuration.AddInMemoryCollection(settings);

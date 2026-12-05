@@ -212,7 +212,9 @@ already allows.
 
   Implementation note (task #33, does not change the decision): on a failed delivery
   `PostgresOutboxRelay` sets `attempts = attempts + 1`, `last_error` (per failed handler: consumer
-  name, then exception type and message or error code and message; truncated to 2000 characters) and
+  name, then exception type and message or error code and message; NUL and lone UTF-16 surrogates,
+  which PostgreSQL `text` rejects, replaced with U+FFFD so the write cannot abort the claim
+  transaction; truncated to 2000 characters without splitting a surrogate pair) and
   `next_attempt_at = now + OutboxRetryBackoff.Delay(attempts)`, leaving `processed_at` null. The
   backoff is the pure `OutboxRetryBackoff` (`Cotejo.Application.Abstractions.Messaging`):
   `BaseRetryDelay * 2^(attempts - 1)` capped at `MaxRetryDelay`, no jitter. When the new count reaches

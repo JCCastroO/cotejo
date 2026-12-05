@@ -28,7 +28,8 @@ namespace Cotejo.Data.Messaging;
 /// <para>
 /// A message is marked processed (<c>processed_at</c>) only when every handler succeeded. Otherwise
 /// (task #33) <c>attempts</c> is incremented, <c>last_error</c> is set to the failures (exception type
-/// and message, or error code and message, truncated to <see cref="MaxLastErrorLength"/> characters) and
+/// and message, or error code and message; NUL and lone surrogates replaced with U+FFFD; truncated to
+/// <see cref="MaxLastErrorLength"/> characters) and
 /// <c>next_attempt_at</c> is moved to now plus <see cref="OutboxRetryBackoff"/> of the new attempt count,
 /// so the message is claimed again only after its backoff. When the new attempt count reaches
 /// <see cref="OutboxRelayOptions.MaxAttempts"/>, <c>dead_at</c> is set instead and the message is never
@@ -141,13 +142,13 @@ public sealed partial class PostgresOutboxRelay(
         }
 
         var nextAttemptAt = timeProvider.GetUtcNow() + OutboxRetryBackoff.Delay(attempts, settings.BaseRetryDelay, settings.MaxRetryDelay);
-        var truncatedError = Truncate(lastError);
+        var storableError = ToStorableLastError(lastError);
         await dbContext.Set<OutboxMessage>()
             .Where(row => row.Id == message.Id)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(row => row.Attempts, attempts)
-                    .SetProperty(row => row.LastError, truncatedError)
+                    .SetProperty(row => row.LastError, storableError)
                     .SetProperty(row => row.NextAttemptAt, nextAttemptAt),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -157,13 +158,13 @@ public sealed partial class PostgresOutboxRelay(
     {
         var attempts = message.Attempts + 1;
         var deadAt = timeProvider.GetUtcNow();
-        var truncatedError = Truncate(lastError);
+        var storableError = ToStorableLastError(lastError);
         return dbContext.Set<OutboxMessage>()
             .Where(row => row.Id == message.Id)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(row => row.Attempts, attempts)
-                    .SetProperty(row => row.LastError, truncatedError)
+                    .SetProperty(row => row.LastError, storableError)
                     .SetProperty(row => row.DeadAt, deadAt),
                 cancellationToken);
     }
@@ -176,16 +177,49 @@ public sealed partial class PostgresOutboxRelay(
             : $"{consumer}: {failure.Exception.GetType().FullName}: {failure.Exception.Message}";
     }
 
-    private static string Truncate(string error)
+    /// <summary>
+    /// Makes an error storable in <c>last_error</c> (PostgreSQL <c>text</c>): replaces NUL (<c>\0</c>, rejected
+    /// by PostgreSQL with SQLSTATE 22021) and lone UTF-16 surrogates (not valid UTF-8) with U+FFFD, then
+    /// truncates to <see cref="MaxLastErrorLength"/> without cutting a surrogate pair. Any error text
+    /// therefore writes cleanly, so a failure UPDATE never aborts the claim transaction and rolls back the
+    /// rest of the batch.
+    /// </summary>
+    private static string ToStorableLastError(string error)
     {
-        if (error.Length <= MaxLastErrorLength)
+        // One character past the limit is enough to know whether the last kept one starts a pair.
+        var span = error.AsSpan(0, Math.Min(error.Length, MaxLastErrorLength + 1));
+        var chars = new char[span.Length];
+        for (var i = 0; i < span.Length; i++)
         {
-            return error;
+            var c = span[i];
+            if (c == '\0')
+            {
+                chars[i] = '�';
+            }
+            else if (char.IsHighSurrogate(c) && i + 1 < span.Length && char.IsLowSurrogate(span[i + 1]))
+            {
+                chars[i] = c;
+                chars[++i] = span[i];
+            }
+            else if (char.IsSurrogate(c))
+            {
+                // Lone (or reversed) surrogate. One cut off by the span end sits past the limit and is dropped below.
+                chars[i] = '�';
+            }
+            else
+            {
+                chars[i] = c;
+            }
         }
 
-        // Do not cut a surrogate pair in half.
-        var length = char.IsHighSurrogate(error[MaxLastErrorLength - 1]) ? MaxLastErrorLength - 1 : MaxLastErrorLength;
-        return error[..length];
+        var length = chars.Length;
+        if (length > MaxLastErrorLength)
+        {
+            // Do not cut a (now always valid) surrogate pair in half.
+            length = char.IsHighSurrogate(chars[MaxLastErrorLength - 1]) ? MaxLastErrorLength - 1 : MaxLastErrorLength;
+        }
+
+        return new string(chars, 0, length);
     }
 
     [LoggerMessage(
