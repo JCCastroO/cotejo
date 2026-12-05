@@ -269,6 +269,27 @@ The idempotency table is not called "inbox", to avoid confusion with the Ingesti
 AppHost RabbitMQ resource of the same name. Retention and clean-up of processed rows are out of scope
 here (follow-up).
 
+Implementation note (task #32, does not change the decision; final names for sections 1, 4 and 6):
+
+- The consumer idempotency port is `IConsumerExecution`
+  (`Cotejo.Application.Abstractions.Messaging`), with
+  `RunOnceAsync(consumerName, eventId, Func<CancellationToken, ValueTask<Result>> handle, ct)`. Its
+  implementation is `EfCoreConsumerExecution` (`Cotejo.Data.Messaging`), registered scoped by
+  `AddData()`. The dispatcher resolves it in each handler's own scope and passes the handler's stable
+  `ConsumerName` and the event's `EventId`; a handler never runs without it.
+- The guard owns the handler's transaction (instead of a separate unit-of-work port wrapping it): inside
+  `Database.CreateExecutionStrategy()` it begins a transaction on the scoped `CotejoDbContext`, **claims
+  the key first** with `INSERT INTO messaging.processed_integration_events (consumer_name, event_id,
+  processed_at) ... ON CONFLICT (consumer_name, event_id) DO NOTHING`, skips the handler (success) when no
+  row was inserted, otherwise runs the handler, saves its pending changes and commits them with the key. A
+  failed `Result` or an exception rolls back everything, key included.
+- The table is `messaging.processed_integration_events (consumer_name text, event_id uuid, processed_at
+  timestamptz not null)`, primary key `pk_processed_integration_events (consumer_name, event_id)`, no
+  foreign key (`ProcessedIntegrationEventConfiguration`, migration `CreateProcessedIntegrationEvents`).
+  The indicative names of sections 1, 4 and 6 (`IProcessedMessageStore`, `messaging.processed_messages
+  (message_id, consumer)`) are not used.
+- The guard covers only side effects written through the handler's scoped `CotejoDbContext`.
+
 ### 7. Domain event to integration event conversion is explicit
 
 There is no automatic conversion at `SaveChanges` (no interceptor serialising domain events into the
