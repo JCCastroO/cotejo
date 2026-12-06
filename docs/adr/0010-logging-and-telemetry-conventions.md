@@ -80,7 +80,7 @@ Property names are fixed so queries work across the code base:
 |---|---|
 | `RequestName` | Mediator request type name (e.g. `CreateContract`) |
 | `Module` | ADR-0006 module, lower-case (`ledger`) |
-| `Outcome` | `success`, `failure`, `exception` |
+| `Outcome` | `success`, `failure`, `exception`, `cancelled` |
 | `ErrorCode` | `Error.Code` |
 | `ErrorKind` | `Error.Kind` |
 | `ElapsedMilliseconds` | Duration, double |
@@ -112,7 +112,10 @@ suppresses its diagnostics when an `IExceptionHandler` returns `true` (**to veri
 set `ExceptionHandlerOptions.SuppressDiagnosticsCallback`). A test asserts exactly one Error record.
 
 A client-cancelled request (`OperationCanceledException` while `HttpContext.RequestAborted` is cancelled)
-is not an error: logged at Debug, no 500, no Error status on the server span. An
+is not an error: logged at Debug, no 500, no Error status on the server span. The mediator behaviour applies
+the same rule: an `OperationCanceledException` while the request's cancellation token is cancelled gives
+`Outcome = cancelled`, span status `Unset`, no exception event, a Debug completion record (event
+`RequestCancelled`), and is rethrown. An
 `OperationCanceledException` without client abort (e.g. internal timeout) is an unexpected 500.
 
 A failed `Result` of kind `Unexpected` is not an exception; it is logged at Error once, by the
@@ -155,8 +158,8 @@ A failed `Result` of kind `Unexpected` is not an exception; it is logged at Erro
   from the histogram; no separate request counter.
   The behaviour records it once per request (success, failure or exception) through the singleton
   `ApplicationMetrics`, so all closed generics share one instrument. `cotejo.request.outcome` is `success`,
-  `failure` or `exception`. `cotejo.error.kind` is the `ErrorKind` name and is **only present on `failure`**;
-  it is omitted on success and on exceptions (the outcome already says so, and the exception type is a
+  `failure`, `exception` or `cancelled`. `cotejo.error.kind` is the `ErrorKind` name and is **only present on `failure`**;
+  it is omitted on success, cancellation and exceptions (the outcome already says so, and the exception type is a
   span/log detail, not a metric tag). The Meter is created via `IMeterFactory`, which the host provides.
 - Meter `Cotejo.Outbox` (name constant `OutboxTelemetry.MeterName`; instruments owned by the singleton
   `OutboxMetrics`, created from `IMeterFactory`, which the host provides through `AddMetrics()`). All counters are

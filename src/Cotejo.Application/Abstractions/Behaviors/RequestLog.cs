@@ -32,4 +32,10 @@ internal static partial class RequestLog
         Message = "Request {RequestName} in {Module} completed: {Outcome} in {ElapsedMilliseconds} ms")]
     public static partial void Threw(
         ILogger logger, string requestName, string module, string outcome, double elapsedMilliseconds);
+
+    // A caller abort is not an error (ADR-0010 section 5): Debug, no exception object.
+    [LoggerMessage(EventId = ApplicationLogEvents.RequestCancelled, Level = LogLevel.Debug,
+        Message = "Request {RequestName} in {Module} completed: {Outcome} in {ElapsedMilliseconds} ms")]
+    public static partial void Cancelled(
+        ILogger logger, string requestName, string module, string outcome, double elapsedMilliseconds);
 }

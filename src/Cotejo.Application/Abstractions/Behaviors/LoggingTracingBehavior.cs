@@ -10,7 +10,8 @@ namespace Cotejo.Application.Abstractions.Behaviors;
 /// Outermost mediator behaviour (ADR-0001, ADR-0010 section 7): logs and traces every request so handlers need
 /// no manual logging. Starts an <see cref="ActivityKind.Internal"/> activity named after the request type,
 /// opens a log scope, and records the outcome. Span status follows ADR-0010 O3: Error only for an exception or
-/// an <see cref="ErrorKind.Unexpected"/> result. It never logs at Error and rethrows exceptions, so the
+/// an <see cref="ErrorKind.Unexpected"/> result. An <see cref="OperationCanceledException"/> while the request token is
+/// cancelled is a caller abort, not an error: outcome <c>cancelled</c>, span status Unset, logged at Debug, rethrown. It never logs at Error and rethrows exceptions, so the
 /// boundary logs them exactly once. It also records the <c>cotejo.application.request.duration</c> histogram
 /// (ADR-0010 section 8) with the same closed-set request name, module, outcome and error kind values. It never logs or tags the request, the response or <c>Error.Message</c>.
 /// </summary>
@@ -22,6 +23,7 @@ public sealed class LoggingTracingBehavior<TMessage, TResponse> : IPipelineBehav
     private const string Success = "success";
     private const string Failure = "failure";
     private const string ExceptionOutcome = "exception";
+    private const string CancelledOutcome = "cancelled";
 
     private static readonly string RequestName = typeof(TMessage).Name;
     private static readonly string Module = ResolveModule(typeof(TMessage));
@@ -54,6 +56,14 @@ public sealed class LoggingTracingBehavior<TMessage, TResponse> : IPipelineBehav
         try
         {
             response = await next(message, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            _metrics.RecordRequestDuration(elapsed / 1000d, RequestName, Module, CancelledOutcome, errorKind: null);
+            activity?.SetTag("cotejo.request.outcome", CancelledOutcome);
+            RequestLog.Cancelled(_logger, RequestName, Module, CancelledOutcome, elapsed);
+            throw;
         }
         catch (Exception exception)
         {
