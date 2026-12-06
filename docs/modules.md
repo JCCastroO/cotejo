@@ -3,7 +3,7 @@
 Cotejo is a modular monolith (spec [0001](specs/0001-prepare-modules.md)). The layout of the
 modules inside the Clean Architecture layers is decided in
 [ADR-0006](adr/0006-modular-monolith-layout.md); this page is a summary, the ADR is the source of
-truth.
+truth. For logs, traces and metrics while developing, see [observability](observability.md).
 
 ## Modules
 
