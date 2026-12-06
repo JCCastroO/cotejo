@@ -60,7 +60,8 @@ The client never receives a trace id: ProblemDetails has no `traceId` and no res
 5. In the trace, the ASP.NET Core span is the root. Under it, a span named after the request type
    (source `Cotejo.Application`) has tags `cotejo.request.name`, `cotejo.module`, `cotejo.request.outcome`
    and, on failure, `cotejo.error.code`, `cotejo.error.kind`. An exception is recorded as an event on that
-   span and the span status is `Error`.
+   span and the span status is `Error`. A request cancelled by its caller has outcome `cancelled`, no
+   exception event and an `Unset` status, and is logged at Debug.
 
 Note: at the time of writing the Api maps only `/`, health and documentation endpoints, so no route yet
 produces a mediator request or a 500. These steps apply as soon as an endpoint sends a request through the

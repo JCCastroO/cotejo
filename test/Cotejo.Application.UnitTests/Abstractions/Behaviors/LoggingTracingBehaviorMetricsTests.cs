@@ -98,6 +98,27 @@ public sealed class LoggingTracingBehaviorMetricsTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelled_RecordsOutcomeCancelled_WithoutErrorKind_AndRethrows()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        var act = async () => await _behavior.Handle(
+            new SampleQuery(PlantedRequestValue),
+            (_, _) => ValueTask.FromException<Result<SampleDto>>(new OperationCanceledException(cts.Token)),
+            cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        var measurement = _durations.GetMeasurementSnapshot().Should().ContainSingle().Subject;
+        measurement.Tags.Should().BeEquivalentTo(new Dictionary<string, object?>
+        {
+            ["cotejo.request.name"] = "SampleQuery",
+            ["cotejo.module"] = "ledger",
+            ["cotejo.request.outcome"] = "cancelled",
+        });
+    }
+
+    [Fact]
     public async Task Tags_NeverCarryErrorCodesIdsMessagesOrRequestValues()
     {
         await RunAsync(() => ValueTask.FromResult(Result<SampleDto>.Failure(Error.Conflict(PlantedErrorCode, "planted message"))));

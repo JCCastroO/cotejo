@@ -17,4 +17,7 @@ public static class ApplicationLogEvents
 
     /// <summary>A mediator request completed with an exception.</summary>
     public const int RequestThrew = 2003;
+
+    /// <summary>A mediator request was cancelled by its caller (cancelled token, <c>OperationCanceledException</c>).</summary>
+    public const int RequestCancelled = 2004;
 }

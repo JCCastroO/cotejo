@@ -184,6 +184,52 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelled_WithCancelledToken_KeepsStatusUnset_LogsDebug_AndRethrows()
+    {
+        using var cts = new CancellationTokenSource();
+        var behavior = new LoggingTracingBehavior<SampleCommand, Result>(_commandLogger, _metrics);
+        var thrown = new OperationCanceledException(cts.Token);
+
+        var act = async () => await behavior.Handle(
+            Command,
+            (_, _) =>
+            {
+                cts.Cancel();
+                return ValueTask.FromException<Result>(thrown);
+            },
+            cts.Token);
+
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.Should().BeSameAs(thrown);
+        var activity = SingleActivity();
+        activity.Status.Should().Be(ActivityStatusCode.Unset);
+        activity.GetTagItem("cotejo.request.outcome").Should().Be("cancelled");
+        activity.Events.Should().NotContain(e => e.Name == "exception");
+
+        var records = _commandLogger.Collector.GetSnapshot();
+        records.Should().NotContain(r => r.Level > LogLevel.Debug);
+        var completion = records[^1];
+        completion.Level.Should().Be(LogLevel.Debug);
+        completion.Id.Id.Should().Be(ApplicationLogEvents.RequestCancelled);
+        completion.Exception.Should().BeNull();
+        State(completion, "Outcome").Should().Be("cancelled");
+    }
+
+    [Fact]
+    public async Task Cancelled_WithoutCancelledToken_KeepsExceptionHandling()
+    {
+        var act = () => RunAsync(() => ValueTask.FromException<Result>(new OperationCanceledException("timeout")));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        var activity = SingleActivity();
+        activity.Status.Should().Be(ActivityStatusCode.Error);
+        activity.GetTagItem("cotejo.request.outcome").Should().Be("exception");
+        var completion = _commandLogger.Collector.GetSnapshot()[^1];
+        completion.Level.Should().Be(LogLevel.Information);
+        completion.Id.Id.Should().Be(ApplicationLogEvents.RequestThrew);
+        State(completion, "Outcome").Should().Be("exception");
+    }
+
+    [Fact]
     public async Task HandlerRunsInsideScopeWithRequestNameAndModule()
     {
         string? scopeText = null;
