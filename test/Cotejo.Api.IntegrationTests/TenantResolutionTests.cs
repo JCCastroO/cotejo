@@ -126,9 +126,20 @@ public sealed class TenantResolutionTests : IDisposable
     }
 
     [Fact]
-    public async Task Tenant_failure_wins_over_principal_failure_and_over_a_missing_role()
+    public async Task Principal_type_is_checked_before_the_tenant_and_before_a_missing_role()
     {
+        // ADR-0014 section 1 replaces the order of ADR-0011 section 2: principal_type first, then the claims it needs.
         using var client = ClientWith(TestTokens.Create(principalType: null, claimOverrides: Without("tenant_id")));
+
+        using var response = await client.GetAsync(TenantEndpointsStartupFilter.ViewerPath);
+
+        await AssertForbiddenAsync(response, "auth.principal_invalid");
+    }
+
+    [Fact]
+    public async Task Tenant_failure_wins_over_a_missing_role_for_a_valid_principal_type()
+    {
+        using var client = ClientWith(TestTokens.Create(claimOverrides: Without("tenant_id")));
 
         using var response = await client.GetAsync(TenantEndpointsStartupFilter.ViewerPath);
 

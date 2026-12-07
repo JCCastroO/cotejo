@@ -12,6 +12,7 @@ public class KeycloakRealmFileTests
     private const string TenantA = "00000000-5eed-0000-0000-000000000001";
     private const string TenantB = "00000000-5eed-0000-0000-000000000002";
     private const string DevClient = "cotejo-dev";
+    private const string BackOfficeClient = "cotejo-backoffice-dev";
     private const string ProvisionerSecretPlaceholder = "${COTEJO_PROVISIONER_SECRET}";
 
     private static readonly Lazy<JsonObject> Realm = new(() =>
@@ -21,7 +22,7 @@ public class KeycloakRealmFileTests
 
     public static TheoryData<string> PersonClients => new("cotejo-web", DevClient);
 
-    public static TheoryData<string> MachineClients => new("cotejo-provisioner");
+    public static TheoryData<string> MachineClients => new("cotejo-provisioner", BackOfficeClient);
 
     [Fact]
     public void Realm_is_named_cotejo_and_enabled()
@@ -40,7 +41,7 @@ public class KeycloakRealmFileTests
     [Fact]
     public void Realm_declares_exactly_the_expected_clients() =>
         Clients().Select(ClientId).Should().BeEquivalentTo(
-            "cotejo-api", "cotejo-web", DevClient, "cotejo-provisioner");
+            "cotejo-api", "cotejo-web", DevClient, "cotejo-provisioner", BackOfficeClient);
 
     [Theory]
     [MemberData(nameof(ClientIds))]
@@ -114,10 +115,59 @@ public class KeycloakRealmFileTests
     }
 
     [Fact]
-    public void Cotejo_api_has_the_four_client_roles() =>
+    public void Cotejo_api_has_the_four_tenant_roles_and_platform_admin() =>
         Realm.Value["roles"]!["client"]!["cotejo-api"]!.AsArray()
             .Select(role => role!["name"]!.GetValue<string>())
-            .Should().BeEquivalentTo("viewer", "analyst", "tenant-admin", "integration");
+            .Should().BeEquivalentTo("viewer", "analyst", "tenant-admin", "integration", "platform-admin");
+
+    [Fact]
+    public void Back_office_client_is_client_credentials_only_with_a_300_second_token()
+    {
+        var client = Client(BackOfficeClient);
+
+        Flag(client, "publicClient").Should().BeFalse();
+        Flag(client, "serviceAccountsEnabled").Should().BeTrue();
+        Flag(client, "standardFlowEnabled").Should().BeFalse();
+        Flag(client, "implicitFlowEnabled").Should().BeFalse();
+        Flag(client, "directAccessGrantsEnabled").Should().BeFalse();
+        client["attributes"]!["access.token.lifespan"]!.GetValue<string>().Should().Be("300");
+        Strings(client["defaultClientScopes"]).Should().Equal("basic");
+        Strings(client["optionalClientScopes"]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Back_office_client_has_only_hardcoded_mappers_and_no_tenant_id_mapper()
+    {
+        var mappers = Client(BackOfficeClient)["protocolMappers"]!.AsArray().Select(mapper => mapper!).ToList();
+
+        mappers.Select(mapper => mapper["protocolMapper"]!.GetValue<string>()).Should().OnlyContain(type =>
+            type == "oidc-hardcoded-claim-mapper" || type == "oidc-hardcoded-role-mapper" || type == "oidc-audience-mapper");
+        mappers.Select(mapper => mapper["config"]!["claim.name"]?.GetValue<string>()).Should().NotContain("tenant_id");
+
+        var principalType = mappers.Single(mapper => mapper["config"]!["claim.name"]?.GetValue<string>() == "principal_type");
+        principalType["config"]!["claim.value"]!.GetValue<string>().Should().Be("platform");
+        mappers.Single(mapper => mapper["protocolMapper"]!.GetValue<string>() == "oidc-hardcoded-role-mapper")["config"]!["role"]!
+            .GetValue<string>().Should().Be("cotejo-api.platform-admin");
+        mappers.Single(mapper => mapper["config"]!["claim.name"]?.GetValue<string>() == "roles")["config"]!["claim.value"]!
+            .GetValue<string>().Should().Be("[\"platform-admin\"]");
+        mappers.Single(mapper => mapper["protocolMapper"]!.GetValue<string>() == "oidc-audience-mapper")["config"]!["included.client.audience"]!
+            .GetValue<string>().Should().Be("cotejo-api");
+    }
+
+    [Fact]
+    public void No_user_is_mapped_to_platform_admin_and_the_role_is_not_composite()
+    {
+        foreach (var user in Realm.Value["users"]!.AsArray())
+        {
+            Strings(user!["clientRoles"]?["cotejo-api"]).Should().NotContain("platform-admin");
+            Strings(user["realmRoles"]).Should().NotContain("platform-admin");
+        }
+
+        Realm.Value["roles"]!["client"]!["cotejo-api"]!.AsArray()
+            .Where(role => role!["composite"]?.GetValue<bool>() == true)
+            .SelectMany(role => Strings(role!["composites"]!["client"]!["cotejo-api"]))
+            .Should().NotContain("platform-admin", "no tenant role may include it");
+    }
 
     [Fact]
     public void Cotejo_user_scope_has_the_tenant_principal_roles_and_audience_mappers() =>

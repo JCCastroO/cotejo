@@ -356,6 +356,32 @@ public class TenantClientManagerTests
             type.IsGenericType ? type.GetGenericArguments().SelectMany(Flatten).Append(type.GetGenericTypeDefinition()) : [type];
     }
 
+    [Theory]
+    [InlineData("00000000-5eed-0000-0000-000000000001")]
+    [InlineData("00000000-5eed-0000-0000-000000000002")]
+    public void A_back_office_client_is_owned_by_no_tenant_even_with_a_tenant_mapper_and_the_managed_attribute(string tenant)
+    {
+        // ADR-0014 section 1: the provisioner never sees or changes cotejo-backoffice-* clients. The ownership rule
+        // (ADR-0011 A7) needs the cotejo-int- prefix, so the name alone excludes them, whatever else they carry.
+        var plain = new Cotejo.Identity.Tenancy.KeycloakClientRepresentation { ClientId = "cotejo-backoffice-dev" };
+        var disguised = new Cotejo.Identity.Tenancy.KeycloakClientRepresentation
+        {
+            ClientId = "cotejo-backoffice-dev",
+            Attributes = new Dictionary<string, string> { ["cotejo.managed"] = "true" },
+            ProtocolMappers =
+            [
+                new Cotejo.Identity.Tenancy.KeycloakProtocolMapperRepresentation
+                {
+                    ProtocolMapper = "oidc-hardcoded-claim-mapper",
+                    Config = new Dictionary<string, string> { ["claim.name"] = "tenant_id", ["claim.value"] = tenant },
+                },
+            ],
+        };
+
+        Cotejo.Identity.Tenancy.KeycloakTenantClientManager.IsOwnedBy(plain, Guid.Parse(tenant)).Should().BeFalse();
+        Cotejo.Identity.Tenancy.KeycloakTenantClientManager.IsOwnedBy(disguised, Guid.Parse(tenant)).Should().BeFalse();
+    }
+
     [Fact]
     public void Generated_client_ids_have_the_prefix_and_26_base32_characters_and_are_unique()
     {
