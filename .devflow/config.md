@@ -9,7 +9,7 @@
 ## Task manager
 
 - Tool: `github-issues`
-- Location: `JCCastroO/cotejo`
+- Location: `JCCastroO/cotejo + project 5`
 - Status mapping:
   - Backlog: Backlog
   - Ready: Ready
