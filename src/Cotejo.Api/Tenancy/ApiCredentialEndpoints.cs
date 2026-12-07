@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using System.Text.Json;
 using Cotejo.Api.Authentication;
 using Cotejo.Api.Http;
@@ -59,7 +58,6 @@ internal static class ApiCredentialEndpoints
 
     private static async Task<IResult> CreateAsync(
         HttpRequest request,
-        ClaimsPrincipal user,
         ISender sender,
         CancellationToken cancellationToken)
     {
@@ -86,12 +84,7 @@ internal static class ApiCredentialEndpoints
                 .ToHttpResult();
         }
 
-        var result = await sender.Send(
-            new CreateApiCredentialCommand(
-                body.Label,
-                user.FindFirstValue("sub") ?? string.Empty,
-                user.FindFirstValue(CotejoClaims.PrincipalType) ?? string.Empty),
-            cancellationToken).ConfigureAwait(false);
+        var result = await sender.Send(new CreateApiCredentialCommand(body.Label), cancellationToken).ConfigureAwait(false);
 
         return result.ToSecretHttpResult(
             issued => new CreatedApiCredentialResponse(issued.ClientId, issued.Secret.Reveal(), issued.CreatedAt));

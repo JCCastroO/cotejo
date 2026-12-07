@@ -1,7 +1,5 @@
-using Cotejo.Application.Abstractions.Messaging;
 using Cotejo.Application.Modules;
 using Cotejo.Application.Tenancy.ApiCredentials;
-using Cotejo.Application.Tenancy.IntegrationEvents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -14,9 +12,8 @@ namespace Cotejo.Application.Tenancy;
 public static class TenancyModule
 {
     /// <summary>
-    /// Registers the Tenancy module's Application services: its catalogue entry, the default API credential limit
-    /// and its integration events (<c>services.AddIntegrationEvent&lt;TEvent&gt;("tenancy.&lt;event-kebab&gt;.v&lt;N&gt;")</c>,
-    /// ADR-0008). Mediator handlers are found by the source generator in <c>AddApplication()</c>, so this never calls
+    /// Registers the Tenancy module's Application services: its catalogue entry and the default API credential limit.
+    /// Mediator handlers are found by the source generator in <c>AddApplication()</c>, so this never calls
     /// <c>AddMediator</c>.
     /// </summary>
     public static IServiceCollection AddTenancy(this IServiceCollection services)
@@ -28,9 +25,6 @@ public static class TenancyModule
         // The Api replaces this default with ApiCredentials:MaxPerTenant (ADR-0013 section 5).
         services.TryAddSingleton(ApiCredentialLimit.Default);
         services.TryAddSingleton(TimeProvider.System);
-
-        services.AddIntegrationEvent<ApiCredentialOperationRequested>("tenancy.api-credential-operation-requested.v1");
-        services.AddIntegrationEvent<ApiCredentialOperationCompleted>("tenancy.api-credential-operation-completed.v1");
 
         return services;
     }

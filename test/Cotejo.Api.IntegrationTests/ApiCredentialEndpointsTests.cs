@@ -21,7 +21,7 @@ namespace Cotejo.Api.IntegrationTests;
 /// <summary>
 /// Issue #131, ADR-0013: <c>POST</c> and <c>GET /api/v1/api-credentials</c> through the real pipeline, with the
 /// identity provider replaced by <see cref="FakeIdentity"/> (the adapter has its own tests) and a real PostgreSQL
-/// for the outbox.
+/// for the outbox check.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class ApiCredentialEndpointsTests(ApiFixture api)
@@ -167,26 +167,19 @@ public sealed class ApiCredentialEndpointsTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task The_secret_and_the_label_are_never_stored_in_Cotejo_not_even_in_the_outbox()
+    public async Task The_secret_and_the_label_are_never_stored_in_Cotejo()
     {
         await using var host = CreateHost(new FakeIdentity());
         using var client = ClientFor(host, roles: ["tenant-admin"]);
         using var response = await client.PostAsJsonAsync(Path, new { label = PlantedLabel });
         response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var clientId = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("clientId").GetString()!;
 
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
-        var rows = await db.Set<OutboxMessage>().AsNoTracking()
-            .Where(m => m.TenantId == Guid.Parse(TenantA)).ToListAsync();
-        rows = [.. rows.Where(m => m.Payload.Contains(clientId, StringComparison.Ordinal))];
+        var rows = await db.Set<OutboxMessage>().AsNoTracking().ToListAsync();
 
-        rows.Select(r => r.Type).Should().BeEquivalentTo(
-            "tenancy.api-credential-operation-requested.v1", "tenancy.api-credential-operation-completed.v1");
-        rows.Should().OnlyContain(r => r.TenantId == Guid.Parse(TenantA));
         rows.Should().OnlyContain(r => !r.Payload.Contains(FakeIdentity.Secret) && !r.Payload.Contains(PlantedLabel));
     }
-
     // ---- AC 4: label
 
     [Theory]
@@ -348,24 +341,6 @@ public sealed class ApiCredentialEndpointsTests(ApiFixture api)
         var text = await AssertProblemAsync(response, HttpStatusCode.InternalServerError, "identity.unexpected_response");
         text.Should().NotContain("keycloak-body-planted").And.NotContain("Keycloak said");
         response.Headers.Contains("Retry-After").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_failed_create_is_recorded_as_a_failed_completion_in_the_outbox()
-    {
-        var identity = new FakeIdentity { CreateFailure = Error.Unavailable("identity.unavailable", "down") };
-        await using var host = CreateHost(identity);
-        using var client = ClientFor(host, roles: ["tenant-admin"], subject: "d0e1f2a3-1111-4222-8333-444455556666");
-
-        using var response = await client.PostAsJsonAsync(Path, new { label = "ERP" });
-
-        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        await using var scope = host.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
-        var rows = await db.Set<OutboxMessage>().AsNoTracking()
-            .Where(m => m.Type == "tenancy.api-credential-operation-completed.v1").ToListAsync();
-        var completed = rows.Single(m => m.Payload.Contains("d0e1f2a3-1111-4222-8333-444455556666", StringComparison.Ordinal));
-        completed.Payload.Should().Contain("failed").And.Contain("identity.unavailable");
     }
 
     // ---- AC 8: no transaction during the Keycloak call

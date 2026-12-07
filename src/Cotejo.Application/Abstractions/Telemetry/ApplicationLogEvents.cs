@@ -20,7 +20,4 @@ public static class ApplicationLogEvents
 
     /// <summary>A mediator request was cancelled by its caller (cancelled token, <c>OperationCanceledException</c>).</summary>
     public const int RequestCancelled = 2004;
-
-    /// <summary>Tenancy (2100-2199): the audit completion of an API credential operation could not be committed.</summary>
-    public const int ApiCredentialCompletionNotRecorded = 2100;
 }
