@@ -63,6 +63,7 @@ public static class DependencyInjection
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IOutbox, OutboxWriter>();
         builder.Services.AddScoped<IConsumerExecution, EfCoreConsumerExecution>();
+        builder.Services.AddScoped<Cotejo.Application.Abstractions.Persistence.IUnitOfWork, EfCoreUnitOfWork>();
 
         builder.Services.AddOptions<OutboxRelayOptions>()
             .Bind(builder.Configuration.GetSection(OutboxRelayOptions.SectionName))

@@ -14,4 +14,10 @@ internal static class CotejoPolicies
     public const string TenantAdmin = "tenant-admin";
 
     public const string Integration = "integration";
+
+    /// <summary>
+    /// Self-service API credentials (ADR-0011 A6, ADR-0013 section 8): a <c>user</c> principal with <c>tenant-admin</c>.
+    /// A service token is refused as <c>auth.forbidden</c>.
+    /// </summary>
+    public const string ApiCredentialsAdmin = "api-credentials-admin";
 }

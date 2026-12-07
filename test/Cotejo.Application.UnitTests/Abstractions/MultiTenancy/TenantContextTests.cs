@@ -14,6 +14,7 @@ public class TenantContextTests
         services.AddLogging();
         services.AddTestMetrics();
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 

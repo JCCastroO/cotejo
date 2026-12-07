@@ -47,6 +47,7 @@ public class ValidationTests
         services.AddLogging();
         services.AddTestMetrics();
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         var exception = Record.Exception(() =>
         {

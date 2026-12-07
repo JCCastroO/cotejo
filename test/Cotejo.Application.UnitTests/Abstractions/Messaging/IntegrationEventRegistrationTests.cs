@@ -26,6 +26,7 @@ public sealed class IntegrationEventRegistrationTests
         services.AddTestMetrics();
 
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         var registration = services.Should()
             .ContainSingle(descriptor => descriptor.ServiceType == typeof(IntegrationEventRegistry)).Subject;
@@ -42,6 +43,7 @@ public sealed class IntegrationEventRegistrationTests
         services.AddLogging();
         services.AddTestMetrics();
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         services.AddTestLedgerModule().AddTestReconciliationModule();
 
@@ -62,6 +64,7 @@ public sealed class IntegrationEventRegistrationTests
 
         services.AddTestLedgerModule();
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         services.Count(descriptor => descriptor.ServiceType == typeof(IntegrationEventRegistry)).Should().Be(1);
         using var provider = Build(services);

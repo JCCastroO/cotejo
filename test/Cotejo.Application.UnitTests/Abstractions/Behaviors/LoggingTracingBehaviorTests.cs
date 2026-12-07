@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Cotejo.Application.Abstractions.Behaviors;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Application.Abstractions.Telemetry;
+using Cotejo.Application.Tenancy;
 using Cotejo.Application.Ledger.BehaviorFixtures;
 using Cotejo.Domain.Results;
 using Mediator;
@@ -310,6 +312,10 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
         services.AddTestMetrics();
         services.AddSingleton<ApplicationMetrics>();
         services.AddSingleton(order);
+        // The test assembly generates registrations for the Application handlers too, and the Tenancy ones are resolved
+        // with the mediator: give them their dependencies.
+        services.AddTenancy().AddTestInfrastructurePorts();
+        services.AddScoped(_ => Substitute.For<ITenantContext>());
         // Mediator resolves IPipelineBehavior<,> from DI and wraps the handler from the last entry to the first,
         // so the first registered behaviour is outermost. Static call: the Application assembly has an identically
         // named generated extension, so the extension-method form is ambiguous; the type declared here wins (CS0436).

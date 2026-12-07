@@ -1,5 +1,7 @@
 using Cotejo.Api.Authentication;
 using Cotejo.Api.Http;
+using Cotejo.Api.OpenApi;
+using Cotejo.Api.Tenancy;
 using Cotejo.Application;
 using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Cache;
@@ -26,11 +28,17 @@ builder.Services.AddApplication();
 
 // ADR-0009: OpenAPI document "v1" (served at /openapi/v1.json, Development only).
 builder.Services.AddOpenApi(options =>
+{
     options.AddDocumentTransformer((document, _, _) =>
     {
         document.Info.Title = "Cotejo";
         return Task.CompletedTask;
-    }));
+    });
+    options.AddDocumentTransformer<BearerSecurityDocumentTransformer>();
+});
+
+// ADR-0013 section 5: ApiCredentials:MaxPerTenant.
+builder.Services.AddApiCredentialLimit(builder.Configuration);
 
 // ADR-0010 section 9: ProblemDetails (no trace id) and the global exception handler.
 builder.Services.AddCotejoProblemDetails();
@@ -77,6 +85,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapDefaultEndpoints();
+
+app.MapApiCredentialEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
