@@ -11,6 +11,9 @@ internal static class MultiTenancyServiceCollectionExtensions
         services.TryAddScoped<TenantContext>();
         services.TryAddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.TryAddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
+        services.TryAddScoped<CurrentActor>();
+        services.TryAddScoped<ICurrentActor>(sp => sp.GetRequiredService<CurrentActor>());
+        services.TryAddScoped<ICurrentActorSetter>(sp => sp.GetRequiredService<CurrentActor>());
         return services;
     }
 }
