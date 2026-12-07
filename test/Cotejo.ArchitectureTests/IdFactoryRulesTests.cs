@@ -18,6 +18,7 @@ public class IdFactoryRulesTests
         LayerGraph.Data,
         LayerGraph.Cache,
         LayerGraph.Transport,
+        LayerGraph.Identity,
         LayerGraph.ServiceDefaults,
         LayerGraph.Api,
     ];

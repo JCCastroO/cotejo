@@ -13,6 +13,7 @@ public static class LayerGraph
     public const string Data = "Cotejo.Data";
     public const string Cache = "Cotejo.Cache";
     public const string Transport = "Cotejo.Transport";
+    public const string Identity = "Cotejo.Identity";
     public const string ServiceDefaults = "Cotejo.ServiceDefaults";
     public const string Api = "Cotejo.Api";
     public const string AppHost = "Cotejo.AppHost";

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Cotejo.Application\Cotejo.Application.csproj" />
     <ProjectReference Include="..\Cotejo.Cache\Cotejo.Cache.csproj" />
     <ProjectReference Include="..\Cotejo.Data\Cotejo.Data.csproj" />
+    <ProjectReference Include="..\Cotejo.Identity\Cotejo.Identity.csproj" />
     <ProjectReference Include="..\Cotejo.ServiceDefaults\Cotejo.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Cotejo.Transport\Cotejo.Transport.csproj" />
   </ItemGroup>

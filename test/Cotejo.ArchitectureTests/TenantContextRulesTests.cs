@@ -51,6 +51,7 @@ public class TenantContextRulesTests
                 "Cotejo.Data",
                 "Cotejo.Cache",
                 "Cotejo.Transport",
+                "Cotejo.Identity",
                 "Microsoft.AspNetCore",
                 "Microsoft.EntityFrameworkCore",
             ]),

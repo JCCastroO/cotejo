@@ -11,7 +11,7 @@ namespace Cotejo.ArchitectureTests;
 public class LayerGraphTests
 {
     public static TheoryData<string> InfrastructureProjects =>
-        [LayerGraph.Data, LayerGraph.Cache, LayerGraph.Transport];
+        [LayerGraph.Data, LayerGraph.Cache, LayerGraph.Transport, LayerGraph.Identity];
 
     [Fact]
     public void Repository_layout_finds_every_source_project()
@@ -23,6 +23,7 @@ public class LayerGraphTests
                 LayerGraph.Data,
                 LayerGraph.Cache,
                 LayerGraph.Transport,
+                LayerGraph.Identity,
                 LayerGraph.ServiceDefaults,
                 LayerGraph.Api,
                 LayerGraph.AppHost,
@@ -81,7 +82,7 @@ public class LayerGraphTests
             LayerGraph.ForbiddenProjectsFor(LayerGraph.ServiceDefaults));
 
     [Fact]
-    public void Api_csproj_references_only_ServiceDefaults_Data_Cache_Transport_and_Application() =>
+    public void Api_csproj_references_only_ServiceDefaults_Data_Cache_Transport_Identity_and_Application() =>
         CsprojRules.ShouldNotReferenceProjects(
             RepositoryLayout.SourceCsproj(LayerGraph.Api),
             LayerGraph.ForbiddenProjectsFor(
@@ -90,6 +91,7 @@ public class LayerGraphTests
                 LayerGraph.Data,
                 LayerGraph.Cache,
                 LayerGraph.Transport,
+                LayerGraph.Identity,
                 LayerGraph.Application));
 
     [Fact]

@@ -19,7 +19,7 @@ public class CrossModuleTrafficTests
 
     /// <summary>Every src assembly that can see <c>IIntegrationEvent</c> (all reference Application).</summary>
     public static TheoryData<string> MessagingAssemblies =>
-        new([LayerGraph.Application, LayerGraph.Data, LayerGraph.Cache, LayerGraph.Transport, LayerGraph.Api]);
+        new([LayerGraph.Application, LayerGraph.Data, LayerGraph.Cache, LayerGraph.Transport, LayerGraph.Identity, LayerGraph.Api]);
 
     [Theory]
     [MemberData(nameof(MediatorLayers))]

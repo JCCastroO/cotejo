@@ -45,6 +45,16 @@ public class ModuleSkeletonTests
         marker!.IsPublic.Should().BeTrue();
     }
 
+    [Fact]
+    public void Identity_has_a_public_Tenancy_slice_marker()
+    {
+        var marker = Assembly.Load(new AssemblyName(LayerGraph.Identity))
+            .GetType($"{LayerGraph.Identity}.Tenancy.TenancyModule");
+
+        marker.Should().NotBeNull("ADR-0013 section 1 puts the adapter in Cotejo.Identity.Tenancy");
+        marker!.IsPublic.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(typeof(ModuleDescriptor))]
     [InlineData(typeof(ModuleLayer))]
