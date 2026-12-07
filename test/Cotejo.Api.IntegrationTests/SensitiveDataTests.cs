@@ -39,6 +39,7 @@ public sealed class SensitiveDataTests(ApiFixture api)
     private const string PlantedDocumentNumber = "529.982.247-25";
     private const decimal PlantedAmount = 7654321.89m;
     private static readonly Guid PlantedTenantId = Guid.Parse("d4c3b2a1-5e6f-4789-8abc-0123456789ab");
+    private const string PlantedSubject = "b7e1c0de-1f2a-4b3c-8d4e-5f6a7b8c9d0e";
 
     private const string SecretQueryValue = "secret-query-value-91ac";
     private const string SecretAuthorization = "Bearer secret-bearer-token-77e1";
@@ -187,6 +188,73 @@ public sealed class SensitiveDataTests(ApiFixture api)
         AssertNoPlantedValue("response headers", string.Join('\n', response.Headers.Select(h => $"{h.Key}={string.Join(',', h.Value)}")));
     }
 
+    // ---- Task #119: the token, its sub and its tenant_id claim (ADR-0011 section 2: sub is Personal, tenant_id is Financial)
+
+    [Theory]
+    [InlineData("ok", HttpStatusCode.NoContent, false)]
+    [InlineData("unexpected", HttpStatusCode.InternalServerError, false)]
+    [InlineData("throw", HttpStatusCode.InternalServerError, false)]
+    [InlineData("forbidden", HttpStatusCode.Forbidden, false)]
+    [InlineData("bad-signature", HttpStatusCode.Unauthorized, true)]
+    [InlineData("expired", HttpStatusCode.Unauthorized, true)]
+    public async Task Planted_token_sub_and_tenant_id_claim_never_reach_logs_scopes_spans_or_ProblemDetails(
+        string mode, HttpStatusCode expectedStatus, bool invalidToken)
+    {
+        var logs = new List<LogRecord>();
+        var spans = new List<Activity>();
+        var tenant = PlantedTenantId.ToString("D");
+        var token = mode switch
+        {
+            "bad-signature" => TestTokens.Create(subject: PlantedSubject, tenantId: tenant, key: TestTokens.OtherKey),
+            "expired" => TestTokens.Create(
+                subject: PlantedSubject, tenantId: tenant,
+                notBefore: DateTime.UtcNow.AddMinutes(-20), expires: DateTime.UtcNow.AddMinutes(-10)),
+            _ => TestTokens.Create(subject: PlantedSubject, tenantId: tenant, roles: ["viewer"]),
+        };
+        await using var host = CreateHost(logs: logs, spans: spans);
+        using var client = host.CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        using var response = mode switch
+        {
+            "forbidden" => await client.GetAsync(AuthEndpointsStartupFilter.RolePath),
+            "bad-signature" or "expired" => await client.GetAsync(AuthEndpointsStartupFilter.ProtectedPath),
+            _ => await client.PostAsJsonAsync(
+                $"{PlantedFilter.PathPrefix}{mode}", new PlantedBody(PlantedDocumentNumber, PlantedAmount, PlantedTenantId)),
+        };
+
+        response.StatusCode.Should().Be(expectedStatus);
+        var body = await response.Content.ReadAsStringAsync();
+        if (expectedStatus != HttpStatusCode.NoContent)
+        {
+            response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        }
+
+        if (invalidToken)
+        {
+            response.Headers.WwwAuthenticate.Select(h => h.ToString()).Should().ContainSingle().Which.Should().Be("Bearer");
+        }
+
+        Flush(host);
+        var spanText = Describe(spans);
+        spanText.Should().Contain("/__test/", "the server span of the request was captured");
+        var segments = token.Split('.');
+        string[] planted = [token, segments[1], segments[2], PlantedSubject, tenant, tenant.ToUpperInvariant(), PlantedTenantId.ToString("N")];
+        foreach (var (where, text) in new[]
+        {
+            ("log records and scopes", Describe(logs)),
+            ("span tags", spanText),
+            ("response body", body),
+            ("response headers", string.Join('\n', response.Headers.Select(h => $"{h.Key}={string.Join(',', h.Value)}"))),
+        })
+        {
+            foreach (var value in planted)
+            {
+                text.Should().NotContain(value, $"the planted token, sub or tenant_id must not appear in {where}");
+            }
+        }
+    }
+
     // ---- helpers
 
     private static void AssertNoPlantedValue(string where, string text)
@@ -290,6 +358,7 @@ public sealed class SensitiveDataTests(ApiFixture api)
                 services.AddSingleton<IStartupFilter, OutboundFilter>();
                 services.AddSingleton<IStartupFilter, DbFilter>();
                 services.AddSingleton<IStartupFilter, PlantedFilter>();
+                services.AddSingleton<IStartupFilter, AuthEndpointsStartupFilter>();
                 if (logs is not null)
                 {
                     services.Configure<OpenTelemetryLoggerOptions>(o => o.AddInMemoryExporter(logs));
@@ -316,7 +385,7 @@ public sealed class SensitiveDataTests(ApiFixture api)
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             next(app);
-            app.UseEndpoints(endpoints => endpoints.MapGet(Path, () => Results.Ok()));
+            app.UseEndpoints(endpoints => endpoints.MapGet(Path, () => Results.Ok()).AllowAnonymous());
         };
     }
 

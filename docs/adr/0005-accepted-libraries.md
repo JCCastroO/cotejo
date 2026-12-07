@@ -247,3 +247,11 @@ Added by task #118 (does not change the decision above).
 - The admin password is the secret parameter `keycloak-admin-password` (user-secrets key
   `Parameters:keycloak-admin-password`); nothing is committed. There is no data volume: Keycloak
   state is discarded on restart and the realm file (a later task) is the only source of truth.
+
+Added by task #119 (does not change the decision above).
+
+- `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.15 (MIT), pinned in `Directory.Packages.props` on
+  the same 10.0.x patch as the other Microsoft ASP.NET Core pins, as ADR-0011 sections 9 and 11 decide.
+  Referenced only by `Cotejo.Api`; `AuthenticationPackageRulesTests` keeps `Microsoft.AspNetCore.Authentication.*`
+  out of every other project. Tests mint tokens with the `Microsoft.IdentityModel` types it brings in
+  transitively, so no extra test package is added.

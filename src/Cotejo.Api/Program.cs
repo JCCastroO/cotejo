@@ -1,3 +1,4 @@
+using Cotejo.Api.Authentication;
 using Cotejo.Api.Http;
 using Cotejo.Application;
 using Cotejo.Application.Abstractions.Telemetry;
@@ -32,6 +33,9 @@ builder.Services.AddOpenApi(options =>
 // ADR-0010 section 9: ProblemDetails (no trace id) and the global exception handler.
 builder.Services.AddCotejoProblemDetails();
 
+// ADR-0011 sections 2 and 9: JWT bearer validation and a fallback policy that requires an authenticated user.
+builder.Services.AddCotejoAuthentication(builder.Configuration);
+
 // ADR-0010 section 10 (O7): classified values that reach a log parameter are erased, in every environment.
 builder.Services.AddRedaction(redaction =>
     redaction.SetRedactor<ErasingRedactor>(CotejoDataTaxonomy.Personal, CotejoDataTaxonomy.Financial));
@@ -43,7 +47,11 @@ var app = builder.Build();
 // 1. UseExceptionHandler first, so it wraps everything below and turns any unhandled exception into a
 //    500 ProblemDetails (the registered IExceptionHandler logs it once at Error).
 // 2. UseStatusCodePages next, so empty 4xx/5xx responses (e.g. unknown route 404) get a ProblemDetails body.
-// 3. Endpoints (health, OpenAPI, Swagger UI, routes) after both.
+// 3. Swagger UI (Development only) BEFORE authentication: it is terminal middleware, so being earlier is what
+//    keeps it anonymous. Outside Development it is not registered and /swagger meets the fallback policy.
+// 4. UseRouting, UseAuthentication, then UseAuthorization: the fallback policy protects everything after this point,
+//    unknown routes included.
+// 5. Endpoints: health and OpenAPI opt out with AllowAnonymous(); everything else needs a token.
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -51,12 +59,9 @@ app.UseStatusCodePages();
 // app.Run(), so before the outbox relay hosted service starts.
 await app.ApplyCotejoMigrationsAsync();
 
-app.MapDefaultEndpoints();
-
-// Same rule as /health: documentation is mapped in Development only, never behind a config flag.
+// Same rule as /health: documentation is served in Development only, never behind a config flag.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "Cotejo v1");
@@ -64,6 +69,16 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.MapGet("/",() => "Hello World!");
+// Explicit, so routing exists (and authorization can read endpoint metadata) even when no endpoint is mapped.
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapDefaultEndpoints();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi().AllowAnonymous();
+}
 
 app.Run();
