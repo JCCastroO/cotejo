@@ -19,4 +19,7 @@ public sealed record Error(string Code, string Message, ErrorKind Kind)
 
     /// <summary>Creates an error of kind <see cref="ErrorKind.Unexpected"/>.</summary>
     public static Error Unexpected(string code, string message) => new(code, message, ErrorKind.Unexpected);
+
+    /// <summary>Creates an error of kind <see cref="ErrorKind.Unavailable"/>.</summary>
+    public static Error Unavailable(string code, string message) => new(code, message, ErrorKind.Unavailable);
 }
