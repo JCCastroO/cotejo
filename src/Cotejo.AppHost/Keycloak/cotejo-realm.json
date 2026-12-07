@@ -18,7 +18,8 @@
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": true,
   "attributes": {
-    "cotejo.devOnly": "true"
+    "cotejo.devOnly": "true",
+    "allowedProtocolMapperTypesForClientAdministrators": "oidc-hardcoded-claim-mapper,oidc-hardcoded-role-mapper,oidc-audience-mapper"
   },
   "roles": {
     "client": {
@@ -153,6 +154,29 @@
             "user.attribute": "email",
             "claim.name": "email",
             "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "name": "kc-admin-api",
+      "description": "Audience and scope Keycloak 26.8 requires on a token that calls the Admin REST API. Default scope of cotejo-provisioner only.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "admin api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-admin-api-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
           }
         }
       ]
@@ -339,7 +363,8 @@
         "standard.token.exchange.enabled": "false"
       },
       "defaultClientScopes": [
-        "basic"
+        "basic",
+        "kc-admin-api"
       ],
       "optionalClientScopes": [],
       "secret": "${COTEJO_PROVISIONER_SECRET}"

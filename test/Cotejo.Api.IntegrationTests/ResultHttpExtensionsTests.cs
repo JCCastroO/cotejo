@@ -24,6 +24,7 @@ public sealed class ResultHttpExtensionsTests
         { ErrorKind.NotFound, 404 },
         { ErrorKind.Conflict, 409 },
         { ErrorKind.Unexpected, 500 },
+        { ErrorKind.Unavailable, 503 },
     };
 
     [Theory]

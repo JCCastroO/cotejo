@@ -263,3 +263,20 @@ Added by task #128 (does not change the decision above).
   `Microsoft.Extensions.Http`, which `AddHttpClient` needs, and the `HttpStandardResilienceOptions` type used
   to disable retries for unsafe methods and to set the 10 s attempt and 30 s total timeouts. No Keycloak
   client library is added: the Admin API client is a plain typed `HttpClient`.
+
+Added by task #129 (does not change the decision above).
+
+- `Testcontainers.Keycloak` 4.17.0 (MIT), checked on nuget.org on 2026-12-07, the same release line as the
+  other Testcontainers modules pinned above. Targets `net10.0`, `net9.0`, `net8.0` and `netstandard2.0/2.1`; depends on
+  `Testcontainers` 4.17.0. Pinned in `Directory.Packages.props` and referenced only by
+  `Cotejo.Identity.IntegrationTests` (the "test projects only" restriction above holds).
+- The fixture (`KeycloakFixture`, collection `Keycloak`) starts `quay.io/keycloak/keycloak:26.8`, the tag the
+  AppHost pins (bump both together), and imports the Development realm file
+  `src/Cotejo.AppHost/Keycloak/cotejo-realm.json` with `--import-realm`, so the adapter is tested against the same
+  realm the AppHost imports. Startup runs through the same `DockerGuard` as the other integration test projects.
+- Finding from these tests, on the pinned Keycloak 26.8.2: a token for the Admin REST API needs the
+  `kc-admin-api` client scope, and a client administrator without `manage-realm` (the provisioner) may only create
+  protocol mappers whose type is in the realm attribute `allowedProtocolMapperTypesForClientAdministrators`. The realm file sets both
+  (the attribute lists `oidc-hardcoded-claim-mapper`, `oidc-hardcoded-role-mapper` and `oidc-audience-mapper`). Any
+  non-Development realm must set the same, or "create client" answers 403 and the provisioner keeps
+  `manage-clients` only (ADR-0011 section 5).
