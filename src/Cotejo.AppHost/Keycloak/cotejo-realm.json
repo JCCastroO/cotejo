@@ -55,6 +55,10 @@
         {
           "name": "integration",
           "description": "Machine-to-machine ingestion only (service principals)"
+        },
+        {
+          "name": "platform-admin",
+          "description": "Back-office systems that act for Cotejo itself and belong to no tenant (ADR-0014 section 1). Given by the hardcoded role mapper of a cotejo-backoffice-* client; no user is mapped to it."
         }
       ]
     }
@@ -368,6 +372,87 @@
       ],
       "optionalClientScopes": [],
       "secret": "${COTEJO_PROVISIONER_SECRET}"
+    },
+    {
+      "clientId": "cotejo-backoffice-dev",
+      "name": "Cotejo back-office dev client (platform principal, client credentials only, Development only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false",
+        "access.token.lifespan": "300"
+      },
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "principal_type",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "claim.name": "principal_type",
+            "claim.value": "platform",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "claim.name": "roles",
+            "claim.value": "[\"platform-admin\"]",
+            "jsonType.label": "JSON"
+          }
+        },
+        {
+          "name": "role platform-admin",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "role": "cotejo-api.platform-admin"
+          }
+        },
+        {
+          "name": "audience cotejo-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "included.client.audience": "cotejo-api"
+          }
+        }
+      ],
+      "secret": "DEV-ONLY-backoffice-dev-secret"
     }
   ],
   "users": [
