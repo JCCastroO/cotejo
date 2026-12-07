@@ -1,6 +1,6 @@
 # 0011. Keycloak tenant model and access-token contract
 
-- Status: Accepted (sections 1-11); **Amendment 1 Proposed** (pending human confirmation, see the end)
+- Status: Accepted (sections 1-11 and Amendment 1)
 - Date: 2026-12-07
 - Deciders: João Carlos de Castro Oliveira
 - Accepted on: 2026-12-07 by João Carlos de Castro Oliveira (answers to the open questions of the Proposed
@@ -303,10 +303,10 @@ no Keycloak client library).
    Development and tests, no implicit flow.
 8. **EF isolation guard now or later?** Built now (section 10, ADR-0012).
 
-## Amendment 1: machine-client token behaviour (Proposed, 2026-12-07)
+## Amendment 1: machine-client token behaviour (Accepted, 2026-12-07)
 
-- Status: **Proposed** by the architect, within the scope the human delegated in answers 6 and 7; pending
-  human confirmation. The credential lifecycle itself (project, Admin API adapter, limit, audit, label) is in
+- Status: **Accepted** by the human on 2026-12-07, after the architect proposed it within the scope the human
+  delegated in answers 6 and 7. The credential lifecycle itself (project, Admin API adapter, limit, audit, label) is in
   ADR-0013.
 
 **A1. Where the provisioner code lives.** In a new infrastructure project `Cotejo.Identity` (ADR-0013 section 1).

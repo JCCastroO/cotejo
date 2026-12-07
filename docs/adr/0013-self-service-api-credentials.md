@@ -1,6 +1,6 @@
 # 0013. Self-service API credentials: Identity adapter, lifecycle and audit
 
-- Status: **Proposed** (pending human confirmation; it adds a project, so `.devflow/config.md` must change)
+- Status: **Accepted** (2026-12-07, João Carlos de Castro Oliveira); `.devflow/config.md` updated for `Cotejo.Identity`
 - Date: 2026-12-07
 - Deciders: João Carlos de Castro Oliveira (pending)
 - Number note: 0012 is reserved for the tenant context and EF Core isolation guard (issue #117).
@@ -40,7 +40,7 @@ Constraints:
 - **No unit of work yet.** Verified in `src/`: no unit-of-work port and no transaction/Outbox pipeline behaviour
   exist yet.
 
-## Decision (proposed)
+## Decision
 
 ### 1. New infrastructure project `Cotejo.Identity`
 
@@ -237,9 +237,10 @@ the orchestration runs outside it.
 - Integration tests for the adapter run Keycloak through `Testcontainers.Keycloak` with the Development realm
   file.
 
-## Open questions (human)
+## Resolved questions (answered by the human on 2026-12-07)
 
-- Confirm the layout change (`Cotejo.Identity` in `Infrastructure/`) in `.devflow/config.md`.
-- Confirm the default limit of 10 credentials per tenant.
-- Confirm that live tokens may stay valid up to about 5 minutes after a revocation or rotation (ADR-0011 A5).
-- Audit retention, and whether tenants can read their own credential audit trail (product).
+- The layout change is approved: `Cotejo.Identity` lives in `Infrastructure/`, and `Api` depends on it (`.devflow/config.md` updated).
+- The default limit of 10 credentials per tenant is confirmed.
+- Live tokens may stay valid up to about 5 minutes after a revocation or rotation (ADR-0011 A5).
+- Audit entries for credential operations are retained for **at least one year**. Tenants have **no access** to their credential audit trail: no tenant-facing audit endpoint exists. Only Cotejo operators read it.
+- Tenant onboarding (creating a tenant and its first `tenant-admin`) must be automatic, through an endpoint. That is a separate decision outside this ADR; see the tenant provisioning tasks.
