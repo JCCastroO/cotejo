@@ -28,6 +28,23 @@ public sealed class ApiDocumentationTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task The_openapi_document_declares_an_http_bearer_scheme_and_a_global_security_requirement()
+    {
+        using var client = api.Factory.CreateAnonymousClient();
+
+        using var response = await client.GetAsync(DocumentPath);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        var bearer = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+        bearer.GetProperty("type").GetString().Should().Be("http");
+        bearer.GetProperty("scheme").GetString().Should().Be("bearer");
+        bearer.GetProperty("bearerFormat").GetString().Should().Be("JWT");
+        var requirement = root.GetProperty("security").EnumerateArray().Should().ContainSingle().Subject;
+        requirement.GetProperty("Bearer").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task Get_swagger_in_Development_follows_redirects_to_an_html_page_whose_config_references_the_document()
     {
         using var client = api.Factory.CreateAnonymousClient(); // follows redirects by default; no token: the UI is anonymous

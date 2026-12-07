@@ -32,7 +32,7 @@ in Development only.
 ## Consequences
 
 - One new runtime UI package in the Api build, not mapped outside Development.
-- Endpoint metadata and auth in the UI are follow-up tasks.
+- Endpoint metadata is a follow-up task. Auth in the UI is limited to pasting a token (see Amendment).
 
 ## Implementation notes
 
@@ -50,3 +50,12 @@ Added by task #53 (does not change the decision above).
   `/swagger/index.js`, not inline in the HTML.
 - `ApiDocumentationPackageRulesTests` (architecture tests) keeps `Microsoft.AspNetCore.OpenApi` and
   `Swashbuckle.*` inside `Cotejo.Api`.
+
+## Amendment (task #122): bearer security scheme
+
+- A document transformer (`BearerSecurityDocumentTransformer`) adds the HTTP `bearer` security scheme `Bearer`
+  (`bearerFormat` JWT) under `components.securitySchemes` and one global `security` requirement. It changes the
+  public document only; the Development-only gate is unchanged.
+- Swagger UI then shows the Authorize button; the token pasted there is sent as `Authorization: Bearer <token>`
+  (ADR-0011 tokens).
+- Bearer only. An authorization-code + PKCE sign-in flow in Swagger UI is a later task.
