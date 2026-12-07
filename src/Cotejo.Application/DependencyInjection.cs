@@ -1,5 +1,6 @@
 using Cotejo.Application.Abstractions.Behaviors;
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Application.Audit;
 using Cotejo.Application.Closing;
@@ -52,6 +53,8 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+
+        services.AddTenantContext();
 
         services.AddIntegrationEventRegistry();
         services.AddIntegrationEventDispatcher();
