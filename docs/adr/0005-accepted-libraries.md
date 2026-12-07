@@ -232,3 +232,18 @@ Added by task #53 (does not change the decision above).
 
 - API documentation packages (`Microsoft.AspNetCore.OpenApi`, `Swashbuckle.AspNetCore.SwaggerUI`) are
   decided in ADR-0009, not here; they are referenced only by `Cotejo.Api`.
+
+Added by task #118 (does not change the decision above).
+
+- `Aspire.Hosting.Keycloak` 17.0.1-preview.1.26602.2 (MIT), checked on nuget.org on 2026-12-07. It
+  is a **prerelease**: no stable 17.0.1 exists for this package, and ADR-0011 section 11 accepts it
+  because it is referenced by `Cotejo.AppHost` only (local orchestration, never ships). Targets
+  `net10.0`. Pinned exactly in `Directory.Packages.props`; an architecture test
+  (`KeycloakHostingPackageRulesTests`) keeps it out of every other project.
+  `Aspire.Keycloak.Authentication` is not used anywhere.
+- Image pinned to `quay.io/keycloak/keycloak:26.8` (Apache-2.0), the default tag of
+  `Aspire.Hosting.Keycloak` 17.0.1-preview.1.26602.2 (read from the package). The AppHost sets it
+  explicitly with `WithImageTag("26.8")`. Bump both together.
+- The admin password is the secret parameter `keycloak-admin-password` (user-secrets key
+  `Parameters:keycloak-admin-password`); nothing is committed. There is no data volume: Keycloak
+  state is discarded on restart and the realm file (a later task) is the only source of truth.
