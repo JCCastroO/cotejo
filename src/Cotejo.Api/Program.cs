@@ -88,6 +88,9 @@ app.MapDefaultEndpoints();
 
 app.MapApiCredentialEndpoints();
 
+// ADR-0014 section 1: the one route group of platform endpoints (PlatformAdmin policy); onboarding adds to it.
+app.MapPlatformGroup();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();

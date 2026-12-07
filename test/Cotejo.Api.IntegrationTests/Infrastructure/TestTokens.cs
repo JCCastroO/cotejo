@@ -18,6 +18,10 @@ public static class TestTokens
 
     public const string DefaultTenantId = "00000000-5eed-0000-0000-000000000001";
 
+    public const string DefaultClientId = "cotejo-dev";
+
+    public const string BackOfficeClientId = "cotejo-backoffice-dev";
+
     /// <summary>The key the Api trusts in tests.</summary>
     public static RsaSecurityKey SigningKey { get; } = NewKey("test-signing-key");
 
@@ -29,7 +33,7 @@ public static class TestTokens
         string issuer = Issuer,
         string audience = Audience,
         string subject = DefaultSubject,
-        string tenantId = DefaultTenantId,
+        string? tenantId = DefaultTenantId,
         IEnumerable<string>? roles = null,
         DateTime? notBefore = null,
         DateTime? expires = null,
@@ -41,9 +45,15 @@ public static class TestTokens
         var claims = new Dictionary<string, object>
         {
             ["sub"] = subject,
-            ["tenant_id"] = tenantId,
             ["roles"] = (roles ?? ["viewer"]).ToArray(),
+            ["azp"] = DefaultClientId,
         };
+
+        // A null tenant id leaves the claim out, as a platform token has none (ADR-0014 section 1).
+        if (tenantId is not null)
+        {
+            claims["tenant_id"] = tenantId;
+        }
 
         if (principalType is not null)
         {
@@ -75,6 +85,24 @@ public static class TestTokens
         };
 
         return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    /// <summary>
+    /// Mints the token of a back-office client (ADR-0014 section 1): <c>principal_type = platform</c>, no
+    /// <c>tenant_id</c> and <c>roles = [platform-admin]</c>. Arguments override as in <see cref="Create"/>.
+    /// </summary>
+    public static string CreatePlatform(
+        IEnumerable<string>? roles = null,
+        IReadOnlyDictionary<string, object?>? claimOverrides = null,
+        string? principalType = "platform")
+    {
+        var overrides = new Dictionary<string, object?> { ["azp"] = BackOfficeClientId };
+        foreach (var (name, value) in claimOverrides ?? new Dictionary<string, object?>())
+        {
+            overrides[name] = value;
+        }
+
+        return Create(tenantId: null, roles: roles ?? ["platform-admin"], principalType: principalType, claimOverrides: overrides);
     }
 
     private static RsaSecurityKey NewKey(string keyId) => new(RSA.Create(2048)) { KeyId = keyId };

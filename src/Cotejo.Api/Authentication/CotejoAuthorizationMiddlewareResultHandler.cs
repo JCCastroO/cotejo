@@ -6,16 +6,18 @@ using Microsoft.AspNetCore.Authorization.Policy;
 namespace Cotejo.Api.Authentication;
 
 /// <summary>
-/// The edge step of ADR-0011 section 2 and ADR-0012 section 1. It runs after the policy was evaluated and before
-/// the endpoint, so a request never reaches a handler without a resolved tenant:
-/// a forbidden outcome is written as 403 with the specific code of the failed claim check (tenant, then principal
-/// type, then <c>auth.forbidden</c>); a successful outcome of a policy that has a <see cref="TenantRequirement"/>
-/// fills <see cref="ITenantContextSetter"/> from the validated claim. Everything else (401) takes the default path.
+/// The edge step of ADR-0011 section 2, ADR-0012 section 1 and ADR-0014 sections 1 and 2. It runs after the policy
+/// was evaluated and before the endpoint, so a request never reaches a handler without its caller resolved:
+/// a forbidden outcome is written as 403 with the code of the failed claim check (<c>auth.tenant_missing</c>,
+/// <c>auth.tenant_invalid</c>, <c>auth.principal_invalid</c>, else <c>auth.forbidden</c>); a successful outcome of a
+/// policy with a <see cref="TenantPrincipalRequirement"/> fills <see cref="ITenantContextSetter"/> and
+/// <see cref="ICurrentActorSetter"/> from the validated claims; one with a <see cref="PlatformPrincipalRequirement"/>
+/// fills the actor only, and the tenant context stays unset so reading it throws. Everything else (401) takes the
+/// default path.
 /// </summary>
 internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizationMiddlewareResultHandler
 {
-    // Order of ADR-0011 section 2 "Claim outcomes".
-    private static readonly string[] CodePrecedence =
+    private static readonly string[] Codes =
     [
         AuthErrorCodes.TenantMissing,
         AuthErrorCodes.TenantInvalid,
@@ -37,25 +39,41 @@ internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizatio
             return AuthProblemWriter.WriteForbiddenAsync(context, ForbiddenCode(authorizeResult));
         }
 
-        if (authorizeResult.Succeeded && policy.Requirements.OfType<TenantRequirement>().Any())
+        if (authorizeResult.Succeeded)
         {
-            // The requirement already proved the claim valid; read it again to get the id.
-            if (TenantClaim.Read(context.User, out var tenantId) != TenantClaimResult.Valid)
+            var tenantPrincipal = policy.Requirements.OfType<TenantPrincipalRequirement>().Any();
+            var platformPrincipal = policy.Requirements.OfType<PlatformPrincipalRequirement>().Any();
+            if (tenantPrincipal || platformPrincipal)
             {
-                throw new InvalidOperationException("The tenant requirement succeeded without a valid tenant claim.");
+                Fill(context, platformPrincipal);
             }
-
-            context.RequestServices.GetRequiredService<ITenantContextSetter>().Set(tenantId);
         }
 
         return _default.HandleAsync(next, context, policy, authorizeResult);
     }
 
+    private static void Fill(HttpContext context, bool platform)
+    {
+        // The requirement already proved the claims valid; evaluate them again to get the values.
+        var evaluation = PrincipalClaims.Evaluate(context.User);
+        if (!evaluation.Succeeded || (evaluation.Kind == ActorKind.Platform) != platform)
+        {
+            throw new InvalidOperationException("The principal requirement succeeded without valid principal claims.");
+        }
+
+        var services = context.RequestServices;
+        services.GetRequiredService<ICurrentActorSetter>().Set(evaluation.Kind!.Value, evaluation.Subject, evaluation.ClientId);
+        if (!platform)
+        {
+            services.GetRequiredService<ITenantContextSetter>().Set(evaluation.TenantId);
+        }
+    }
+
     private static string ForbiddenCode(PolicyAuthorizationResult result)
     {
-        var codes = result.AuthorizationFailure?.FailureReasons.Select(reason => reason.Message).ToHashSet()
+        var messages = result.AuthorizationFailure?.FailureReasons.Select(reason => reason.Message).ToHashSet()
             ?? [];
 
-        return CodePrecedence.FirstOrDefault(codes.Contains) ?? AuthErrorCodes.Forbidden;
+        return Codes.FirstOrDefault(messages.Contains) ?? AuthErrorCodes.Forbidden;
     }
 }
