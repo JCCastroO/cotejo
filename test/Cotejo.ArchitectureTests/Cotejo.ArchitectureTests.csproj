@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Cotejo.Application\Cotejo.Application.csproj" />
     <ProjectReference Include="..\..\src\Cotejo.Cache\Cotejo.Cache.csproj" />
     <ProjectReference Include="..\..\src\Cotejo.Data\Cotejo.Data.csproj" />
+    <ProjectReference Include="..\..\src\Cotejo.Identity\Cotejo.Identity.csproj" />
     <ProjectReference Include="..\..\src\Cotejo.Domain\Cotejo.Domain.csproj" />
     <ProjectReference Include="..\..\src\Cotejo.ServiceDefaults\Cotejo.ServiceDefaults.csproj" />
     <ProjectReference Include="..\..\src\Cotejo.Transport\Cotejo.Transport.csproj" />

@@ -21,7 +21,7 @@ public class ModuleIsolationTests
             var data = new TheoryData<string, string>();
             foreach (var layer in ModuleGraph.LayerRoots)
             {
-                foreach (var module in ModuleGraph.Modules)
+                foreach (var module in ModuleGraph.Modules.Where(module => ModuleGraph.LayerHasSlice(layer, module)))
                 {
                     data.Add(layer, module);
                 }
@@ -33,7 +33,8 @@ public class ModuleIsolationTests
 
     public static TheoryData<string> Modules => new(ModuleGraph.Modules);
 
-    public static TheoryData<string> Layers => new(ModuleGraph.LayerRoots);
+    public static TheoryData<string> Layers =>
+        new(ModuleGraph.LayerRoots.Where(layer => !ModuleGraph.PartialLayers.ContainsKey(layer)));
 
     public static TheoryData<string> SharedKernelNamespaces => new(ModuleGraph.SharedKernelNamespaces);
 

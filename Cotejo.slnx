@@ -8,6 +8,7 @@
   <Folder Name="/Infrastructure/">
     <Project Path="src/Cotejo.Cache/Cotejo.Cache.csproj" />
     <Project Path="src/Cotejo.Data/Cotejo.Data.csproj" />
+    <Project Path="src/Cotejo.Identity/Cotejo.Identity.csproj" />
     <Project Path="src/Cotejo.Transport/Cotejo.Transport.csproj" />
   </Folder>
   <Folder Name="/Presentation/">
@@ -22,6 +23,7 @@
     <Project Path="test/Cotejo.Cache.IntegrationTests/Cotejo.Cache.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Data.IntegrationTests/Cotejo.Data.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Domain.UnitTests/Cotejo.Domain.UnitTests.csproj" />
+    <Project Path="test/Cotejo.Identity.UnitTests/Cotejo.Identity.UnitTests.csproj" />
     <Project Path="test/Cotejo.Transport.IntegrationTests/Cotejo.Transport.IntegrationTests.csproj" />
   </Folder>
 </Solution>

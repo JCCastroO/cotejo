@@ -4,6 +4,7 @@ using Cotejo.Application;
 using Cotejo.Application.Abstractions.Telemetry;
 using Cotejo.Cache;
 using Cotejo.Data;
+using Cotejo.Identity;
 using Cotejo.Transport;
 using Microsoft.Extensions.Compliance.Redaction;
 
@@ -16,6 +17,7 @@ builder.AddServiceDefaults();
 builder.AddData();
 builder.AddCache();
 builder.AddTransport();
+builder.AddIdentity();
 
 // Runs the outbox relay in the background only when Outbox:Relay:Enabled is true (ADR-0008 section 3).
 builder.AddOutboxRelay();

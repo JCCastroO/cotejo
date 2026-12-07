@@ -12,6 +12,7 @@ public class KeycloakRealmFileTests
     private const string TenantA = "00000000-5eed-0000-0000-000000000001";
     private const string TenantB = "00000000-5eed-0000-0000-000000000002";
     private const string DevClient = "cotejo-dev";
+    private const string ProvisionerSecretPlaceholder = "${COTEJO_PROVISIONER_SECRET}";
 
     private static readonly Lazy<JsonObject> Realm = new(() =>
         JsonNode.Parse(File.ReadAllText(RealmPath()))!.AsObject());
@@ -212,7 +213,19 @@ public class KeycloakRealmFileTests
             .ToList();
 
         secrets.Should().NotBeEmpty();
-        secrets.Should().OnlyContain(secret => secret.StartsWith("DEV-ONLY-", StringComparison.Ordinal));
+        secrets.Should().OnlyContain(secret =>
+            secret.StartsWith("DEV-ONLY-", StringComparison.Ordinal) || secret == ProvisionerSecretPlaceholder);
+    }
+
+    [Fact]
+    public void Provisioner_secret_is_a_placeholder_filled_from_the_AppHost_secret_parameter()
+    {
+        Client("cotejo-provisioner")["secret"]!.GetValue<string>().Should().Be(ProvisionerSecretPlaceholder);
+
+        var source = File.ReadAllText(Path.Combine(RepositoryLayout.RootDirectory, "src", "Cotejo.AppHost", "AppHost.cs"));
+        source.Should().Contain("AddParameter(\"cotejo-provisioner-secret\", secret: true)")
+            .And.Contain("WithEnvironment(\"COTEJO_PROVISIONER_SECRET\", provisionerSecret)")
+            .And.Contain("WithEnvironment(\"Identity__ProvisionerClientSecret\", provisionerSecret)");
     }
 
     [Fact]
