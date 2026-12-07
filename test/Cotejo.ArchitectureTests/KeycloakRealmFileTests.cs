@@ -100,6 +100,20 @@ public class KeycloakRealmFileTests
     }
 
     [Fact]
+    public void Provisioner_can_call_the_admin_api_and_create_only_the_mapper_types_of_a_machine_client()
+    {
+        // Keycloak 26.8 needs the kc-admin-api scope on an admin token, and refuses client administrators
+        // (manage-clients without manage-realm) every protocol mapper type that is not listed here.
+        Strings(Client("cotejo-provisioner")["defaultClientScopes"]).Should().Contain("kc-admin-api");
+        Realm.Value["clientScopes"]!.AsArray()
+            .Single(scope => scope!["name"]!.GetValue<string>() == "kc-admin-api")!["protocolMappers"]!.AsArray()
+            .Select(mapper => mapper!["protocolMapper"]!.GetValue<string>())
+            .Should().Equal("oidc-admin-api-audience-mapper");
+        Realm.Value["attributes"]!["allowedProtocolMapperTypesForClientAdministrators"]!.GetValue<string>().Split(',')
+            .Should().BeEquivalentTo("oidc-hardcoded-claim-mapper", "oidc-hardcoded-role-mapper", "oidc-audience-mapper");
+    }
+
+    [Fact]
     public void Cotejo_api_has_the_four_client_roles() =>
         Realm.Value["roles"]!["client"]!["cotejo-api"]!.AsArray()
             .Select(role => role!["name"]!.GetValue<string>())

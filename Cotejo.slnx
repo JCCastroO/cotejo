@@ -23,6 +23,7 @@
     <Project Path="test/Cotejo.Cache.IntegrationTests/Cotejo.Cache.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Data.IntegrationTests/Cotejo.Data.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Domain.UnitTests/Cotejo.Domain.UnitTests.csproj" />
+    <Project Path="test/Cotejo.Identity.IntegrationTests/Cotejo.Identity.IntegrationTests.csproj" />
     <Project Path="test/Cotejo.Identity.UnitTests/Cotejo.Identity.UnitTests.csproj" />
     <Project Path="test/Cotejo.Transport.IntegrationTests/Cotejo.Transport.IntegrationTests.csproj" />
   </Folder>
