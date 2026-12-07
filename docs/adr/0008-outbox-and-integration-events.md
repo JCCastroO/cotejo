@@ -438,6 +438,14 @@ Rejected:
 - EF `UseSeeding`/`UseAsyncSeeding`: these fire on every migrate call, including in test fixtures.
 - A seed CLI or a worker project: this changes the layout (ADR-0008 §9).
 
+Amendment (tenant context, ADR-0012). The event remains the source of `TenantId` (`evt.TenantId` is copied to
+`tenant_id`). `OutboxWriter` rejects an event whose `TenantId` differs from the scope's `ITenantContext`
+(`InvalidOperationException`); with no tenant context it accepts the event only for a `Platform` actor or inside
+a system scope. The dispatcher calls `ITenantContextSetter.Set(evt.TenantId)` in each handler's scope, before
+the handler is resolved (section 2). The outbox and `processed_integration_events` are system relay tables and
+are not tenant-filtered. A pooled `CotejoDbContext` receives the tenant through a scoped lease wrapper, never
+through its constructor, so pooling and the retrying execution strategy of ADR-0005 stay.
+
 ## Alternatives considered
 
 - **Mediator notifications for integration events**: no code to write, but `ForeachAwaitPublisher`
@@ -517,4 +525,4 @@ Deferred to follow-up tasks (not blocking acceptance):
 - Replay/backfill for a new consumer that must build a projection from past events (ADR-0006
   Consequences). Until it is decided, a consumer added after events were processed sees only new
   events; its projection must be seeded another way (e.g. a one-off backfill task).
-- Tenant context on messages and row-level security.
+- Row-level security. (Tenant context on messages is decided in ADR-0012.)
