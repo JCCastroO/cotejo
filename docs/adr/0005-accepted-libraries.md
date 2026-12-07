@@ -255,3 +255,11 @@ Added by task #119 (does not change the decision above).
   Referenced only by `Cotejo.Api`; `AuthenticationPackageRulesTests` keeps `Microsoft.AspNetCore.Authentication.*`
   out of every other project. Tests mint tokens with the `Microsoft.IdentityModel` types it brings in
   transitively, so no extra test package is added.
+
+Added by task #128 (does not change the decision above).
+
+- `Microsoft.Extensions.Http.Resilience` 10.10.0 (MIT), already pinned in `Directory.Packages.props` for
+  `Cotejo.ServiceDefaults`, is now also referenced by `Cotejo.Identity` (ADR-0013 section 4). It brings
+  `Microsoft.Extensions.Http`, which `AddHttpClient` needs, and the `HttpStandardResilienceOptions` type used
+  to disable retries for unsafe methods and to set the 10 s attempt and 30 s total timeouts. No Keycloak
+  client library is added: the Admin API client is a plain typed `HttpClient`.

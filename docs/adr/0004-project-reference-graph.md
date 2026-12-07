@@ -90,3 +90,22 @@ Rules:
    assemblies. The architecture-test library and rules themselves are decided in ADR-0007.
 
 Rules 1-4 above are unchanged.
+
+## Amendment (ADR-0013)
+
+- Accepted on: 2026-12-07 by João Carlos de Castro Oliveira
+- Source: `docs/adr/0013-self-service-api-credentials.md` section 1; `.devflow/config.md` already lists it.
+
+1. **New infrastructure project**: `Cotejo.Identity` (`Infrastructure/` solution folder) owns the calls to
+   the identity provider's Admin REST API. Its row equals the infrastructure row:
+
+   | Project | May reference (ProjectReference) |
+   |---|---|
+   | `Cotejo.Identity` | `Cotejo.Application` and `Cotejo.Domain` (directly or transitively through `Application`). Never `Api`, `ServiceDefaults`, `AppHost`, `Data`, `Cache` or `Transport` |
+
+2. **`Cotejo.Api` row** becomes exactly `ServiceDefaults`, `Data`, `Cache`, `Transport`, `Identity`,
+   `Application`.
+3. **Test-project row**: `Cotejo.ArchitectureTests` may also reference `Cotejo.Identity`.
+4. **Rule 4** gains `AddIdentity` in the list of composition extension methods.
+
+Rules 1-3 above are unchanged.
