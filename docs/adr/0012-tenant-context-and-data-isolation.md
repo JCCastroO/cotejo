@@ -11,8 +11,10 @@
 ADR-0011 fixes the token contract: a valid token carries one `tenant_id` and one `principal_type`, and the
 Api never takes the caller's tenant from the request. ADR-0011 section 10 left the inside of the application
 to this ADR: how the tenant reaches handlers, how it reaches integration-event handlers, and how EF Core
-keeps one tenant from reading or writing another's rows. ADR-0013 (credential endpoints) and ADR-0014
-(onboarding, platform principal) already depend on it.
+keeps one tenant from reading or writing another's rows. ADR-0013 (credential endpoints) and the
+forthcoming ADR on tenant onboarding and the platform principal (number 0014 reserved, in preparation) depend
+on it. Because that ADR does not exist yet, this one states the rules it needs itself (section 1, "Platform
+actor"): a principal that acts for Cotejo, not for a tenant, and therefore has an actor but no tenant.
 
 What exists today (verified in `src/`):
 
@@ -86,13 +88,12 @@ and no infrastructure type.
 | `ITenantContext` | Read-only. `Guid TenantId` returns the scope's tenant and **throws `InvalidOperationException` when the scope has none**. `bool TryGetTenantId(out Guid tenantId)` is the non-throwing probe, for infrastructure that must tell "no tenant" from "tenant" (the outbox writer, section 4; the context binding, section 5). Handlers use `TenantId` only |
 | `ITenantContextSetter` | Write side, used only by the two fillers below and by tests: `Set(Guid tenantId)`. Registered scoped, resolving to the same holder instance as `ITenantContext` |
 | `TenantContext` (holder, internal to the DI registration) | Scoped. `Set` accepts a non-empty GUID **once**; a second call, with any value, and `Guid.Empty` both throw. There is no `Clear` and no way to change the tenant of a scope |
-| `ICurrentActor` | Read-only, next to `ITenantContext`: `ActorKind Kind` (`User`, `Service`, `Platform`), `string Subject` (the `sub` claim, **Personal**), `string? ClientId` (`azp`). Throws when unset, like the tenant. It is the source of the actor fields of audit events (ADR-0013 section 7, ADR-0014 section 8). This is the `ICurrentActor` of ADR-0014 section 2 (the name there was indicative); it is a separate accessor, so a platform request has an actor and no tenant |
+| `ICurrentActor` | Read-only, next to `ITenantContext`: `ActorKind Kind` (`User`, `Service`, `Platform`), `string Subject` (the `sub` claim, **Personal**), `string? ClientId` (`azp`). Throws when unset, like the tenant. It is the source of the actor fields of audit events (ADR-0013 section 7). It is a separate accessor from the tenant, so a platform request has an actor and no tenant |
 
 Rules:
 
 - **Set once, fail closed.** A scope that reaches a handler without a tenant is a bug, not a default: reading
-  throws. A platform request never has a tenant context (ADR-0014 section 2); platform handlers depend on
-  `ICurrentActor` only.
+  throws. A platform request never has a tenant context; platform handlers depend on `ICurrentActor` only.
 - **Fillers.** (a) The Api, in one authorization/middleware step after token validation (ADR-0011 section 9),
   reads the validated `tenant_id` (single GUID string, ADR-0011 section 2) and `principal_type`/`sub`/`azp`, and
   fills both holders. It never reads the tenant from the route, header, query or body. (b) The integration-event
@@ -104,6 +105,21 @@ Rules:
   ProblemDetails. The holder has no `ToString` that prints the id, and `ICurrentActor.Subject` is only logged
   with `[Personal]`.
 - Tests fill the holders directly through `ITenantContextSetter`.
+
+#### Platform actor
+
+`ActorKind.Platform` is reserved for a caller that acts for Cotejo itself (back-office systems, for example to
+onboard a tenant), not for any tenant. It is the one case where a request legitimately has **no tenant**:
+
+- A platform request has `ICurrentActor` (kind `Platform`) and **no** `ITenantContext` value. No fake or
+  "system" tenant id is invented for it: a magic id would need a special case in every check, and a leaked
+  platform token could then reach tenant data under that id.
+- Platform handlers must not depend on `ITenantContext`; reading it throws, so tenant-scoped code cannot be
+  reached by accident. A platform command that must touch tenant-owned data opens the named-tenant system scope
+  of section 6 for one tenant.
+- How a platform token is issued and validated (claims, roles, endpoints) is outside this ADR; it belongs to the
+  tenant onboarding and platform principal ADR (0014 reserved, in preparation). This ADR only requires that the
+  Api fills `ICurrentActor` with kind `Platform` for such a token and leaves `ITenantContext` unset.
 
 #### Tenant resolution seam
 
@@ -129,7 +145,8 @@ committed, and its consumers must still process it if the tenant has since been 
    - a tenant context is resolved: `evt.TenantId` must equal it, otherwise `InvalidOperationException`
      (programming error, like the existing duplicate-event check), and nothing is added to the change tracker;
    - no tenant context is resolved: enqueueing is allowed only when the current actor is `Platform` or a
-     system scope is open (extends ADR-0014 section 3; onboarding events carry the new tenant's id), otherwise
+     system scope is open (the reason: a platform action such as onboarding a tenant has no tenant context yet,
+     and its events carry the id of the tenant it concerns), otherwise
      `InvalidOperationException`. An integration-event handler scope always has a tenant, so a handler can
      only enqueue events of the tenant it is serving.
 3. **The dispatcher sets the tenant for each handler scope** (section 1): per handler, in the scope that
@@ -148,7 +165,9 @@ an entity receives its `TenantId` in its constructor or factory (supplied by the
 
 Not tenant-owned (they never implement the marker; an architecture test asserts each):
 
-- `Tenant` and the onboarding request of the `Tenancy` module (ADR-0014 section 3): the registry of tenants.
+- `Tenant` and any onboarding record of the `Tenancy` module: they are the registry of tenants, not data
+  inside one, so a tenant filter would be meaningless. Tenant principals read only their own `Tenant`, by the id
+  from `ITenantContext`; methods that list or search tenants are called only from platform handlers.
 - The system tables `messaging.outbox_messages` and `messaging.processed_integration_events` (section 7).
 - **API credentials** (ADR-0013): Keycloak clients are the store and Cotejo keeps no table for them, so there
   is no EF entity to filter. Their isolation is the ownership rule of ADR-0011 A7, checked in code against the
@@ -159,7 +178,8 @@ Not tenant-owned (they never implement the marker; an architecture test asserts 
 A Keycloak call (Admin API or token endpoint) never runs while a database transaction, an open
 `ExecutionStrategy` retry block or a joined ambient transaction (ADR-0008 section 1) is active. The
 orchestration of such an operation is a sequence of short transactions around the call, as in ADR-0013 section
-7 and ADR-0014 section 5. Consequences for this ADR:
+7 (and any later multi-step operation, such as tenant onboarding, that must be resumable). Consequences for
+this ADR:
 
 - The tenant context is per DI scope, not per transaction, so it stays valid across the transactions of one
   operation; no step re-resolves it.
@@ -204,7 +224,7 @@ Query filter: each `ITenantOwned` entity type gets the **named** filter `"tenant
 the model's entity types that implement `ITenantOwned`, so a module cannot forget it. `CurrentTenantId` is a
 member of the context, so EF parametrises it per instance and the compiled query is shared between tenants.
 Reading it when nothing is bound throws, so **a query on an `ITenantOwned` type with no tenant bound and no
-system scope throws** (ADR-0014 section 3) instead of returning every tenant's rows. Other filters (e.g. soft
+system scope throws** (this is also how a platform call is treated) instead of returning every tenant's rows. Other filters (e.g. soft
 delete) have their own names, so `IgnoreQueryFilters(["tenant"])` removes only this one.
 
 Save-time guard: `CotejoDbContext` overrides `SaveChanges` and `SaveChangesAsync` (the pooling-safe hook; no
@@ -224,7 +244,7 @@ filter still applies to the LINQ ones, and raw SQL is reviewed (section 6).
 There is **one** way to run without the tenant filter, defined in `Cotejo.Data.MultiTenancy`: a system scope on
 the context, indicatively `CotejoDbContext.BeginSystemScope(string reason)` (all tenants) and
 `BeginSystemScope(Guid tenantId, string reason)` (pinned to one named tenant: queries and the save guard use that
-tenant, as ADR-0014 section 2 needs for platform commands), each returning an `IDisposable` that restores the
+tenant, which is what a platform command writing tenant-owned data needs), each returning an `IDisposable` that restores the
 previous state.
 
 - Inside the scope the filter `"tenant"` is ignored (all-tenants form) or pinned (named form), and the
