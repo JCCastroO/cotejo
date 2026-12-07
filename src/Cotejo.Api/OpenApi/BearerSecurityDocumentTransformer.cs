@@ -5,7 +5,7 @@ namespace Cotejo.Api.OpenApi;
 
 /// <summary>
 /// Adds the JWT bearer security scheme to the OpenAPI document and requires it on every operation, so Swagger UI
-/// offers "Authorize" (ADR-0009, ADR-0011). Minimal scheme added by the API credentials task; issue #122 may extend it.
+/// offers "Authorize" (ADR-0009, ADR-0011). Bearer only: a sign-in flow in Swagger UI is a later task.
 /// </summary>
 internal sealed class BearerSecurityDocumentTransformer : IOpenApiDocumentTransformer
 {
