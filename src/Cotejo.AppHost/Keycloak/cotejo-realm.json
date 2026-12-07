@@ -342,7 +342,7 @@
         "basic"
       ],
       "optionalClientScopes": [],
-      "secret": "DEV-ONLY-provisioner-not-a-secret"
+      "secret": "${COTEJO_PROVISIONER_SECRET}"
     }
   ],
   "users": [

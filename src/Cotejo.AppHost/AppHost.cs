@@ -21,8 +21,13 @@ var messaging = builder.AddRabbitMQ("messaging")
 // state is thrown away on every restart and the realm file is the only source of truth. The admin
 // password is a secret parameter read from user-secrets (Parameters:keycloak-admin-password).
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secret: true);
+// The provisioner client secret (ADR-0011 section 5, ADR-0013 section 4) is also a secret parameter
+// (Parameters:cotejo-provisioner-secret). Keycloak reads it into the imported realm through the ${...}
+// placeholder of the realm file, and the Api reads it as Identity:ProvisionerClientSecret. Never a literal.
+var provisionerSecret = builder.AddParameter("cotejo-provisioner-secret", secret: true);
 var keycloak = builder.AddKeycloak("keycloak", adminPassword: keycloakAdminPassword)
-    .WithImageTag("26.8");
+    .WithImageTag("26.8")
+    .WithEnvironment("COTEJO_PROVISIONER_SECRET", provisionerSecret);
 
 // ADR-0011 section 6: the realm file is a Development-only artifact (fixed dev passwords and secrets),
 // so it is mounted and imported only when the AppHost runs in Development.
@@ -46,6 +51,9 @@ builder.AddProject<Projects.Cotejo_Api>("api")
     .WaitFor(keycloak)
     .WithEnvironment(
         "Authentication__Authority",
-        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/cotejo"));
+        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/cotejo"))
+    // ADR-0013 section 4: Cotejo.Identity calls the Keycloak Admin API as the cotejo-provisioner client.
+    .WithEnvironment("Identity__BaseAddress", keycloak.GetEndpoint("http"))
+    .WithEnvironment("Identity__ProvisionerClientSecret", provisionerSecret);
 
 builder.Build().Run();
