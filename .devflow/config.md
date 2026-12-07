@@ -29,6 +29,7 @@
 - Language: `C# 14` / `.NET 10`
 - Frameworks: `ASP.NET Core`, `EF Core`
 - Data / messaging: `PostgreSQL`, `Redis`, `RabbitMQ`
+- Identity: `Keycloak` (single realm `cotejo`, `tenant_id` claim; ADR-0011)
 - Test framework: `xUnit`
 - Build: `dotnet build`
 - Test: `dotnet test`

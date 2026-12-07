@@ -5,6 +5,10 @@ modules inside the Clean Architecture layers is decided in
 [ADR-0006](adr/0006-modular-monolith-layout.md); this page is a summary, the ADR is the source of
 truth. For logs, traces and metrics while developing, see [observability](observability.md).
 
+Tenant identity (Keycloak realm, token contract, roles, machine clients) is decided in
+[ADR-0011](adr/0011-keycloak-tenant-model-and-token-contract.md); self-service API credentials in
+[ADR-0013](adr/0013-self-service-api-credentials.md).
+
 ## Modules
 
 | Module | Responsibility | Future aggregates |
