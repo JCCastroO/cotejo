@@ -437,6 +437,7 @@ public sealed class IntegrationEventDispatcherTests
         services.AddTestMetrics();
 
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         services.Should().ContainSingle(descriptor => descriptor.ServiceType == typeof(IIntegrationEventDispatcher))
             .Which.Lifetime.Should().Be(ServiceLifetime.Singleton);

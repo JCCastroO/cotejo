@@ -255,6 +255,48 @@ public sealed class SensitiveDataTests(ApiFixture api)
         }
     }
 
+    // ---- Issue #131: the API credential secret and label (ADR-0013 sections 4 and 6: label is Personal, secret never logged)
+
+    private const string PlantedLabel = "Planted Label 5530";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Planted_credential_secret_and_label_never_reach_logs_scopes_spans_or_the_failure_response(bool providerFails)
+    {
+        var logs = new List<LogRecord>();
+        var spans = new List<Activity>();
+        var identity = new FakeIdentity
+        {
+            CreateFailure = providerFails ? Error.Unexpected("identity.unexpected_response", "failed") : null,
+        };
+        await using var host = CreateHost(logs: logs, spans: spans, identity: identity);
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestTokens.Create(roles: ["tenant-admin"]));
+
+        using var created = await client.PostAsJsonAsync("/api/v1/api-credentials", new { label = PlantedLabel });
+        using var listed = await client.GetAsync("/api/v1/api-credentials");
+
+        created.StatusCode.Should().Be(providerFails ? HttpStatusCode.InternalServerError : HttpStatusCode.Created);
+        listed.StatusCode.Should().Be(HttpStatusCode.OK);
+        Flush(host);
+        var spanText = Describe(spans);
+        spanText.Should().Contain("CreateApiCredentialCommand", "the mediator span of the request was captured");
+        var capturedLogs = Describe(logs);
+        capturedLogs.Should().Contain("CreateApiCredentialCommand");
+        foreach (var (where, text) in new[] { ("log records and scopes", capturedLogs), ("span tags", spanText) })
+        {
+            text.Should().NotContain(FakeIdentity.Secret, $"the secret must not appear in {where}")
+                .And.NotContain(PlantedLabel, $"the label is Personal and must not appear in {where}");
+        }
+
+        if (providerFails)
+        {
+            (await created.Content.ReadAsStringAsync()).Should().NotContain(FakeIdentity.Secret).And.NotContain(PlantedLabel);
+        }
+    }
+
     // ---- helpers
 
     private static void AssertNoPlantedValue(string where, string text)
@@ -343,7 +385,7 @@ public sealed class SensitiveDataTests(ApiFixture api)
     }
 
     private WebApplicationFactory<Program> CreateHost(
-        List<LogRecord>? logs = null, List<Activity>? spans = null, string? environment = null)
+        List<LogRecord>? logs = null, List<Activity>? spans = null, string? environment = null, FakeIdentity? identity = null)
     {
         return api.Factory.WithWebHostBuilder(builder =>
         {
@@ -359,6 +401,11 @@ public sealed class SensitiveDataTests(ApiFixture api)
                 services.AddSingleton<IStartupFilter, DbFilter>();
                 services.AddSingleton<IStartupFilter, PlantedFilter>();
                 services.AddSingleton<IStartupFilter, AuthEndpointsStartupFilter>();
+                if (identity is not null)
+                {
+                    FakeIdentity.Install(services, identity);
+                }
+
                 if (logs is not null)
                 {
                     services.Configure<OpenTelemetryLoggerOptions>(o => o.AddInMemoryExporter(logs));

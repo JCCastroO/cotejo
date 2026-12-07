@@ -11,6 +11,7 @@ public class DependencyInjectionTests
         services.AddLogging();
         services.AddTestMetrics();
         services.AddApplication();
+        services.AddTestInfrastructurePorts();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

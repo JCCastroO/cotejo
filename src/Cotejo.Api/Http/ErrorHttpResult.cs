@@ -14,6 +14,9 @@ internal sealed partial class ErrorHttpResult(Error error) : IResult
     /// <summary>Generic <c>detail</c> of an Unexpected error; <c>Error.Message</c> goes to logs only.</summary>
     public const string UnexpectedDetail = "An unexpected error occurred.";
 
+    /// <summary>Seconds of the <c>Retry-After</c> header of a 503 (ADR-0013 section 3).</summary>
+    public const int RetryAfterSeconds = 30;
+
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
@@ -37,6 +40,11 @@ internal sealed partial class ErrorHttpResult(Error error) : IResult
         problemDetails.Extensions["code"] = error.Code;
 
         httpContext.Response.StatusCode = status;
+        if (error.Kind == ErrorKind.Unavailable)
+        {
+            httpContext.Response.Headers.RetryAfter = RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         var written = await httpContext.RequestServices.GetRequiredService<IProblemDetailsService>()
             .TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problemDetails });
 

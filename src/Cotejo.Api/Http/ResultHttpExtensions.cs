@@ -36,4 +36,19 @@ public static class ResultHttpExtensions
             ? TypedResults.Created(location(result.Value), result.Value)
             : new ErrorHttpResult(result.Error);
     }
+
+    /// <summary>
+    /// Maps a <see cref="Result{T}"/> to 201 Created with a body that carries a secret shown once, with
+    /// <c>Cache-Control: no-store</c> and <c>Pragma: no-cache</c>, or to a ProblemDetails on failure.
+    /// </summary>
+    /// <param name="result">The result to map.</param>
+    /// <param name="body">Builds the response body from the created value.</param>
+    public static IResult ToSecretHttpResult<T, TBody>(this Result<T> result, Func<T, TBody> body)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(body);
+        return result.IsSuccess
+            ? new SecretCreatedHttpResult<TBody>(body(result.Value))
+            : new ErrorHttpResult(result.Error);
+    }
 }

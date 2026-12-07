@@ -16,7 +16,7 @@ identified before it could be considered.
 Requirements:
 
 - `Error` carries a code, a message and a kind. Kinds: `Validation`, `NotFound`, `Conflict`,
-  `Unexpected`. Each kind maps 1:1 to a ProblemDetails status at the API edge.
+  `Unexpected`, `Unavailable` (added by amendment 1). Each kind maps 1:1 to a ProblemDetails status at the API edge.
 - A non-generic `Result` for commands that return no value, and `Result<T>` for values.
 - No exceptions for control flow; exceptions remain for truly unexpected faults.
 - Placement: if Domain methods (aggregates, value-object factories) return `Result`, the type must
@@ -41,7 +41,7 @@ in `Cotejo.Domain`.**
 
 Sketch (final shape decided in the implementing task):
 
-- `enum ErrorKind { Validation, NotFound, Conflict, Unexpected }`
+- `enum ErrorKind { Validation, NotFound, Conflict, Unexpected, Unavailable }`
 - `sealed record Error(string Code, string Message, ErrorKind Kind)` with factory helpers
   (`Error.Validation(code, message)`, etc.). Validation errors may carry per-field details.
 - `Result` (non-generic, for commands): `IsSuccess`, `Error`; `Result.Success()`,
@@ -61,6 +61,7 @@ Mapping at the API edge (in `Cotejo.Api` only, one shared extension, e.g. `resul
 | `NotFound` | 404 Not Found | `ProblemDetails` |
 | `Conflict` | 409 Conflict | `ProblemDetails` |
 | `Unexpected` | 500 Internal Server Error | `ProblemDetails`, message not leaked to clients; details only in logs |
+| `Unavailable` | 503 Service Unavailable | `ProblemDetails` with a `Retry-After` header; the message is generic and never carries a dependency's response body (amendment 1) |
 
 `Error.Code` goes into a ProblemDetails extension (e.g. `code`), `Error.Message` into `detail`
 (except `Unexpected`), and the trace id into `traceId`.
@@ -79,6 +80,18 @@ Added by task CU-wdx6zfcya5 (does not change the decision above).
 - `Result<T>` derives from `Result`, so a typed result can be passed where a `Result` is expected.
 - Not added yet: per-field validation details, `Match`/`Map` helpers. Add them with tests when a
   caller needs them.
+
+## Amendment 1: `ErrorKind.Unavailable` (2026-12-07, ADR-0013 section 3, issue #131)
+
+- `ErrorKind` gains `Unavailable`, mapped to **503 Service Unavailable**. It means a dependency (today the identity
+  provider) could not be reached or its outcome is unknown: timeouts, connection failures, 5xx, or a create whose
+  outcome stays unknown.
+- The ProblemDetails carries the failure's `code` (e.g. `identity.unavailable`) and a `Retry-After` header (30 seconds).
+  The response never includes the dependency's response body.
+- A dependency answer Cotejo did not expect (an unexpected 4xx) is not `Unavailable`: it is `Unexpected` (500).
+  There is no 502.
+- `ErrorHttpResult` in `Cotejo.Api` owns the mapping and the header; the kind is not logged at Error (only
+  `Unexpected` is).
 
 ## Alternatives considered
 

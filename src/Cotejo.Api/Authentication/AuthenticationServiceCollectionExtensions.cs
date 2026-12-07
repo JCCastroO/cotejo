@@ -37,7 +37,13 @@ internal static class AuthenticationServiceCollectionExtensions
             .AddPolicy(CotejoPolicies.Viewer, RolePolicy(CotejoPolicies.Viewer))
             .AddPolicy(CotejoPolicies.Analyst, RolePolicy(CotejoPolicies.Analyst))
             .AddPolicy(CotejoPolicies.TenantAdmin, RolePolicy(CotejoPolicies.TenantAdmin))
-            .AddPolicy(CotejoPolicies.Integration, RolePolicy(CotejoPolicies.Integration));
+            .AddPolicy(CotejoPolicies.Integration, RolePolicy(CotejoPolicies.Integration))
+            .AddPolicy(
+                CotejoPolicies.ApiCredentialsAdmin,
+                BasePolicy()
+                    .RequireRole(CotejoPolicies.TenantAdmin)
+                    .RequireClaim(CotejoClaims.PrincipalType, CotejoClaims.UserPrincipal)
+                    .Build());
 
         return services;
     }
