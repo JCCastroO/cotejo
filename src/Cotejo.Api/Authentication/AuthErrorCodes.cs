@@ -9,4 +9,10 @@ internal static class AuthErrorCodes
     public const string Unauthenticated = "auth.unauthenticated";
 
     public const string Forbidden = "auth.forbidden";
+
+    public const string TenantMissing = "auth.tenant_missing";
+
+    public const string TenantInvalid = "auth.tenant_invalid";
+
+    public const string PrincipalInvalid = "auth.principal_invalid";
 }

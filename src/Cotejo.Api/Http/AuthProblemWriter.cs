@@ -19,8 +19,16 @@ internal static class AuthProblemWriter
         await WriteAsync(context, StatusCodes.Status401Unauthorized, AuthErrorCodes.Unauthenticated, UnauthenticatedDetail);
     }
 
-    public static Task WriteForbiddenAsync(HttpContext context) =>
-        WriteAsync(context, StatusCodes.Status403Forbidden, AuthErrorCodes.Forbidden, ForbiddenDetail);
+    public static Task WriteForbiddenAsync(HttpContext context, string code = AuthErrorCodes.Forbidden) =>
+        WriteAsync(context, StatusCodes.Status403Forbidden, code, DetailFor(code));
+
+    private static string DetailFor(string code) => code switch
+    {
+        AuthErrorCodes.TenantMissing => "The token does not identify a tenant.",
+        AuthErrorCodes.TenantInvalid => "The token carries an invalid tenant.",
+        AuthErrorCodes.PrincipalInvalid => "The token carries an invalid principal type.",
+        _ => ForbiddenDetail,
+    };
 
     private const string JwtBearerSchemeName = "Bearer";
 

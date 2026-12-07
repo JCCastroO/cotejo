@@ -33,16 +33,35 @@ public static class TestTokens
         IEnumerable<string>? roles = null,
         DateTime? notBefore = null,
         DateTime? expires = null,
-        SecurityKey? key = null)
+        SecurityKey? key = null,
+        string? principalType = "user",
+        IReadOnlyDictionary<string, object?>? claimOverrides = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
         {
             ["sub"] = subject,
             ["tenant_id"] = tenantId,
-            ["principal_type"] = "user",
             ["roles"] = (roles ?? ["viewer"]).ToArray(),
         };
+
+        if (principalType is not null)
+        {
+            claims["principal_type"] = principalType;
+        }
+
+        // A null override removes the claim; any other value (string, array, number) replaces it as given.
+        foreach (var (name, value) in claimOverrides ?? new Dictionary<string, object?>())
+        {
+            if (value is null)
+            {
+                claims.Remove(name);
+            }
+            else
+            {
+                claims[name] = value;
+            }
+        }
 
         var descriptor = new SecurityTokenDescriptor
         {

@@ -8,9 +8,12 @@ namespace Cotejo.Api.Authentication;
 internal static class AuthenticationServiceCollectionExtensions
 {
     /// <summary>
-    /// JWT bearer validation (ADR-0011 sections 2 and 9) and a fallback policy that requires an authenticated
-    /// user, so every endpoint is protected unless it opts out with <c>AllowAnonymous()</c>. The settings are
-    /// validated when the host starts.
+    /// JWT bearer validation (ADR-0011 sections 2 and 9) and the authorization policies. The default and the
+    /// fallback policy require an authenticated user, one valid <c>tenant_id</c> and a consistent
+    /// <c>principal_type</c>, so every endpoint is protected and fails closed before any handler runs unless it
+    /// opts out with <c>AllowAnonymous()</c>. One policy per role (ADR-0011 section 4) adds the role. The edge step
+    /// that writes the claim failures and fills the tenant context is <see cref="CotejoAuthorizationMiddlewareResultHandler"/>.
+    /// The settings are validated when the host starts.
     /// </summary>
     public static IServiceCollection AddCotejoAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
@@ -23,9 +26,26 @@ internal static class AuthenticationServiceCollectionExtensions
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer();
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, TenantRequirementHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, PrincipalTypeRequirementHandler>());
+        services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, CotejoAuthorizationMiddlewareResultHandler>());
+
+        var basePolicy = BasePolicy().Build();
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+            .SetDefaultPolicy(basePolicy)
+            .SetFallbackPolicy(basePolicy)
+            .AddPolicy(CotejoPolicies.Viewer, RolePolicy(CotejoPolicies.Viewer))
+            .AddPolicy(CotejoPolicies.Analyst, RolePolicy(CotejoPolicies.Analyst))
+            .AddPolicy(CotejoPolicies.TenantAdmin, RolePolicy(CotejoPolicies.TenantAdmin))
+            .AddPolicy(CotejoPolicies.Integration, RolePolicy(CotejoPolicies.Integration));
 
         return services;
     }
+
+    private static AuthorizationPolicyBuilder BasePolicy() =>
+        new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser()
+            .AddRequirements(new TenantRequirement(), new PrincipalTypeRequirement());
+
+    private static AuthorizationPolicy RolePolicy(string role) => BasePolicy().RequireRole(role).Build();
 }
