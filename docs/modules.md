@@ -7,7 +7,8 @@ truth. For logs, traces and metrics while developing, see [observability](observ
 
 Tenant identity (Keycloak realm, token contract, roles, machine clients) is decided in
 [ADR-0011](adr/0011-keycloak-tenant-model-and-token-contract.md); self-service API credentials in
-[ADR-0013](adr/0013-self-service-api-credentials.md).
+[ADR-0013](adr/0013-self-service-api-credentials.md); tenant onboarding by back-office systems and the
+platform principal in [ADR-0014](adr/0014-tenant-onboarding-and-platform-principal.md).
 
 ## Modules
 
