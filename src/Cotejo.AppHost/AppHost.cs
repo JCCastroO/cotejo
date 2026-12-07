@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Hosting;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Resource names are the connection-string names consumed by the Api and later client integrations.
@@ -21,6 +23,13 @@ var messaging = builder.AddRabbitMQ("messaging")
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secret: true);
 var keycloak = builder.AddKeycloak("keycloak", adminPassword: keycloakAdminPassword)
     .WithImageTag("26.8");
+
+// ADR-0011 section 6: the realm file is a Development-only artifact (fixed dev passwords and secrets),
+// so it is mounted and imported only when the AppHost runs in Development.
+if (builder.Environment.IsDevelopment())
+{
+    keycloak.WithRealmImport("./Keycloak/cotejo-realm.json");
+}
 
 // AddProject<T> is obsolete in Aspire 17 in favour of AddDotnetProject(name, path); the task
 // mandates the typed Projects.Cotejo_Api resource, so the warning is suppressed here only.

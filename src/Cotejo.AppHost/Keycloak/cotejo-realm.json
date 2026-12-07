@@ -1,0 +1,524 @@
+{
+  "realm": "cotejo",
+  "displayName": "Cotejo DEVELOPMENT realm (seed users and secrets are public dev-only values; never import outside Development)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "eventsEnabled": true,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+  "attributes": {
+    "cotejo.devOnly": "true"
+  },
+  "roles": {
+    "client": {
+      "cotejo-api": [
+        {
+          "name": "viewer",
+          "description": "Read the tenant's data"
+        },
+        {
+          "name": "analyst",
+          "description": "viewer plus day-to-day reconciliation work",
+          "composite": true,
+          "composites": {
+            "client": {
+              "cotejo-api": [
+                "viewer"
+              ]
+            }
+          }
+        },
+        {
+          "name": "tenant-admin",
+          "description": "analyst plus tenant configuration and API credentials",
+          "composite": true,
+          "composites": {
+            "client": {
+              "cotejo-api": [
+                "analyst"
+              ]
+            }
+          }
+        },
+        {
+          "name": "integration",
+          "description": "Machine-to-machine ingestion only (service principals)"
+        }
+      ]
+    }
+  },
+  "clientScopes": [
+    {
+      "name": "basic",
+      "description": "Minimal claims (sub, auth_time). Declared explicitly because this realm file defines its own client scopes.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "auth_time",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "false",
+            "user.session.note": "AUTH_TIME",
+            "claim.name": "auth_time",
+            "jsonType.label": "long"
+          }
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "description": "Name claims (Personal data, ADR-0011 section 2).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "full name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "email",
+      "description": "Email claim (Personal data).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "user.attribute": "email",
+            "claim.name": "email",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cotejo-user",
+      "description": "Person-facing token contract (ADR-0011 section 4): tenant_id, principal_type=user, roles and the cotejo-api audience. Default scope of cotejo-web and cotejo-dev only.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "tenant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "aggregate.attrs": "false"
+          }
+        },
+        {
+          "name": "principal_type",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "claim.name": "principal_type",
+            "claim.value": "user",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "usermodel.clientRoleMapping.clientId": "cotejo-api",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true"
+          }
+        },
+        {
+          "name": "audience cotejo-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "lightweight.claim": "false",
+            "included.client.audience": "cotejo-api"
+          }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "cotejo-api",
+      "name": "Cotejo API (resource server)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false"
+      },
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "cotejo-web",
+      "name": "Cotejo web front end",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "cotejo-user"
+      ],
+      "optionalClientScopes": [],
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ]
+    },
+    {
+      "clientId": "cotejo-dev",
+      "name": "Cotejo dev client (Swagger UI and password grant, Development only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "cotejo-user"
+      ],
+      "optionalClientScopes": [],
+      "redirectUris": [
+        "http://localhost:5194/swagger/oauth2-redirect.html",
+        "https://localhost:7030/swagger/oauth2-redirect.html"
+      ],
+      "webOrigins": [
+        "http://localhost:5194",
+        "https://localhost:7030"
+      ]
+    },
+    {
+      "clientId": "cotejo-provisioner",
+      "name": "Cotejo provisioner (Admin API, client credentials only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false"
+      },
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [],
+      "secret": "DEV-ONLY-provisioner-not-a-secret"
+    }
+  ],
+  "users": [
+    {
+      "username": "viewer-a",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "viewer-a@tenant-a.cotejo.test",
+      "firstName": "viewer",
+      "lastName": "Tenant A",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000001"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "viewer"
+        ]
+      }
+    },
+    {
+      "username": "analyst-a",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "analyst-a@tenant-a.cotejo.test",
+      "firstName": "analyst",
+      "lastName": "Tenant A",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000001"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "analyst"
+        ]
+      }
+    },
+    {
+      "username": "tenant-admin-a",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "tenant-admin-a@tenant-a.cotejo.test",
+      "firstName": "tenant-admin",
+      "lastName": "Tenant A",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000001"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "tenant-admin"
+        ]
+      }
+    },
+    {
+      "username": "viewer-b",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "viewer-b@tenant-b.cotejo.test",
+      "firstName": "viewer",
+      "lastName": "Tenant B",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "viewer"
+        ]
+      }
+    },
+    {
+      "username": "analyst-b",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "analyst-b@tenant-b.cotejo.test",
+      "firstName": "analyst",
+      "lastName": "Tenant B",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "analyst"
+        ]
+      }
+    },
+    {
+      "username": "tenant-admin-b",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "tenant-admin-b@tenant-b.cotejo.test",
+      "firstName": "tenant-admin",
+      "lastName": "Tenant B",
+      "attributes": {
+        "tenant_id": [
+          "00000000-5eed-0000-0000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DEV-ONLY-not-a-secret",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cotejo-api": [
+          "tenant-admin"
+        ]
+      }
+    },
+    {
+      "username": "service-account-cotejo-provisioner",
+      "enabled": true,
+      "serviceAccountClientId": "cotejo-provisioner",
+      "clientRoles": {
+        "realm-management": [
+          "view-clients",
+          "manage-clients"
+        ]
+      }
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"tenant_id\",\"displayName\":\"Tenant id (admin managed)\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}]}"
+          ]
+        }
+      }
+    ]
+  }
+}
