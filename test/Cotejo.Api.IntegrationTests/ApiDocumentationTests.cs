@@ -14,7 +14,7 @@ public sealed class ApiDocumentationTests(ApiFixture api)
     [Fact]
     public async Task Get_openapi_document_in_Development_returns_200_json_titled_Cotejo()
     {
-        using var client = api.Factory.CreateClient();
+        using var client = api.Factory.CreateAnonymousClient();
 
         using var response = await client.GetAsync(DocumentPath);
 
@@ -30,7 +30,7 @@ public sealed class ApiDocumentationTests(ApiFixture api)
     [Fact]
     public async Task Get_swagger_in_Development_follows_redirects_to_an_html_page_whose_config_references_the_document()
     {
-        using var client = api.Factory.CreateClient(); // follows redirects by default
+        using var client = api.Factory.CreateAnonymousClient(); // follows redirects by default; no token: the UI is anonymous
 
         using var response = await client.GetAsync("/swagger");
 

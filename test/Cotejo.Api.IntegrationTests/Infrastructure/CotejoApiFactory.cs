@@ -1,3 +1,8 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -29,11 +34,40 @@ public sealed class CotejoApiFactory(IReadOnlyDictionary<string, string> connect
     /// </summary>
     public const string DatabaseSeedOnStartup = "false";
 
+    /// <summary>
+    /// <c>Database:MigrateOnStartup</c> for the hosted Api. Tests that need no database (authentication) turn it
+    /// off so the host starts without PostgreSQL.
+    /// </summary>
+    public bool MigrateOnStartup { get; init; } = true;
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+
+        // Every test client is authenticated by default; anonymous tests use CreateAnonymousClient().
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", TestTokens.Create());
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(EnvironmentName);
         builder.UseSetting("Database:SeedOnStartup", DatabaseSeedOnStartup);
+        builder.UseSetting("Database:MigrateOnStartup", MigrateOnStartup ? "true" : "false");
         builder.UseSetting("Outbox:Relay:Enabled", OutboxRelayEnabled);
+
+        // Settings in every environment, so a Production host (ADR-0011 section 9) starts too.
+        builder.UseSetting("Authentication:Authority", TestTokens.Issuer);
+        builder.UseSetting("Authentication:Audience", TestTokens.Audience);
+
+        // Trust the test key instead of fetching Keycloak's metadata; the Api's own validation rules stay.
+        builder.ConfigureTestServices(services =>
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
+                    new OpenIdConnectConfiguration { Issuer = TestTokens.Issuer });
+                options.TokenValidationParameters.IssuerSigningKey = TestTokens.SigningKey;
+            }));
 
         // UseSetting (not ConfigureAppConfiguration) so the values are visible while Program.cs
         // runs: the Aspire client integrations read their connection string at registration time.
