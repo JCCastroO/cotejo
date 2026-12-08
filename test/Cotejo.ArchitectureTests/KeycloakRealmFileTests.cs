@@ -239,6 +239,18 @@ public class KeycloakRealmFileTests
     }
 
     [Fact]
+    public void User_profile_declares_the_onboarding_id_viewable_and_editable_by_admin_only()
+    {
+        var onboardingId = UserProfile()["attributes"]!.AsArray()
+            .Single(attribute => attribute!["name"]!.GetValue<string>() == "cotejo.onboarding_id")!;
+        var permissions = onboardingId["permissions"]!;
+
+        Strings(permissions["view"]).Should().Equal("admin");
+        Strings(permissions["edit"]).Should().Equal("admin");
+        onboardingId["multivalued"]!.GetValue<bool>().Should().BeFalse();
+    }
+
+    [Fact]
     public void User_profile_has_no_unmanaged_attribute_policy_so_users_cannot_write_arbitrary_attributes() =>
         UserProfile()["unmanagedAttributePolicy"].Should().BeNull();
 

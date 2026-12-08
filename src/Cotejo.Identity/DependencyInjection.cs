@@ -1,4 +1,5 @@
 using Cotejo.Application.Tenancy;
+using Cotejo.Application.Tenancy.Onboarding;
 using Cotejo.Identity.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +23,8 @@ public static class DependencyInjection
     internal const int TotalTimeoutSeconds = 30;
 
     /// <summary>
-    /// Registers the typed Admin API client behind <see cref="ITenantClientManager"/>, with the provisioner
+    /// Registers the typed Admin API clients behind <see cref="ITenantClientManager"/> (provisioner client) and
+    /// <see cref="ITenantAdminProvisioner"/> (onboarding client, ADR-0014), each with its own
     /// token handler (client credentials, token cached and refreshed). Settings bind from <c>Identity</c>
     /// and are validated on first use, so the Api starts without them.
     /// <para>
@@ -52,18 +54,35 @@ public static class DependencyInjection
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<IdentityOptions>, IdentityOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
 
-        services.AddSingleton<ProvisionerTokenProvider>();
-        services.AddTransient<ProvisionerTokenHandler>();
+        services.AddOptions<OnboardingOptions>().Bind(configuration.GetSection(OnboardingOptions.SectionName));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OnboardingOptions>, OnboardingOptionsValidator>());
+
+        // One cached token per Admin API client: the provisioner and the onboarding client never share a token.
+        services.AddKeyedSingleton<AdminTokenProvider>(AdminClientKind.Provisioner, (provider, key) => CreateTokens(provider, AdminClientKind.Provisioner));
+        services.AddKeyedSingleton<AdminTokenProvider>(AdminClientKind.Onboarding, (provider, key) => CreateTokens(provider, AdminClientKind.Onboarding));
 
         ConfigureResilience(services.AddHttpClient(IdentityHttpClients.Token, ConfigureBaseAddress));
 
         // The resilience handler is added first, so it is outside the token handler: a retried GET gets a fresh token.
         ConfigureResilience(services.AddHttpClient<ITenantClientManager, KeycloakTenantClientManager>(
                 IdentityHttpClients.AdminApi, ConfigureBaseAddress))
-            .AddHttpMessageHandler<ProvisionerTokenHandler>();
+            .AddHttpMessageHandler(provider => new AdminTokenHandler(
+                provider.GetRequiredKeyedService<AdminTokenProvider>(AdminClientKind.Provisioner)));
+
+        ConfigureResilience(services.AddHttpClient<ITenantAdminProvisioner, KeycloakTenantAdminProvisioner>(
+                IdentityHttpClients.OnboardingAdminApi, ConfigureBaseAddress))
+            .AddHttpMessageHandler(provider => new AdminTokenHandler(
+                provider.GetRequiredKeyedService<AdminTokenProvider>(AdminClientKind.Onboarding)));
 
         return services;
     }
+
+    private static AdminTokenProvider CreateTokens(IServiceProvider provider, AdminClientKind kind) => new(
+        kind,
+        provider.GetRequiredService<IHttpClientFactory>(),
+        provider.GetRequiredService<IOptions<IdentityOptions>>(),
+        provider.GetRequiredService<TimeProvider>(),
+        provider.GetRequiredService<ILogger<AdminTokenProvider>>());
 
     /// <summary>
     /// The framework logs of these clients carry URLs (with Keycloak client UUIDs), and at Trace level the request

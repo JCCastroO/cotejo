@@ -17,10 +17,11 @@ internal sealed class IdentityHarness : IDisposable
 {
     public const string Secret = "PLANTED-SECRET-provisioner-7f3a";
     public const string Token = "PLANTED-TOKEN-eyJhbGciOi-9c1d";
+    public const string OnboardingSecret = "PLANTED-SECRET-onboarding-2b8e";
 
     private readonly ServiceProvider _provider;
 
-    public IdentityHarness(Func<HttpRequestMessage, HttpResponseMessage>? admin = null, Action<IServiceCollection>? extra = null, bool defaultsAfterIdentity = false)
+    public IdentityHarness(Func<HttpRequestMessage, HttpResponseMessage>? admin = null, Action<IServiceCollection>? extra = null, bool defaultsAfterIdentity = false, string inviteLifetime = "3.00:00:00")
     {
         Handler = new StubHandler(admin ?? (_ => new HttpResponseMessage(HttpStatusCode.OK)));
 
@@ -28,6 +29,8 @@ internal sealed class IdentityHarness : IDisposable
         {
             ["Identity:BaseAddress"] = "http://keycloak.test",
             ["Identity:ProvisionerClientSecret"] = Secret,
+            ["Identity:OnboardingClientSecret"] = OnboardingSecret,
+            ["Onboarding:InviteLinkLifetime"] = inviteLifetime,
         }).Build();
 
         var services = new ServiceCollection();
@@ -45,8 +48,9 @@ internal sealed class IdentityHarness : IDisposable
 
         services.AddSingleton<TimeProvider>(Time);
         services.AddHttpClient(IdentityHttpClients.AdminApi).ConfigurePrimaryHttpMessageHandler(() => Handler);
+        services.AddHttpClient(IdentityHttpClients.OnboardingAdminApi).ConfigurePrimaryHttpMessageHandler(() => Handler);
         services.AddHttpClient(IdentityHttpClients.Token).ConfigurePrimaryHttpMessageHandler(() => Handler);
-        foreach (var client in new[] { IdentityHttpClients.AdminApi, IdentityHttpClients.Token })
+        foreach (var client in new[] { IdentityHttpClients.AdminApi, IdentityHttpClients.OnboardingAdminApi, IdentityHttpClients.Token })
         {
             services.AddOptions<HttpStandardResilienceOptions>($"{client}-standard").Configure(options =>
             {
@@ -84,6 +88,9 @@ internal sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> 
 
     public Action<HttpRequestMessage>? OnToken { get; set; }
 
+    /// <summary>The form bodies of the token requests, in order.</summary>
+    public List<string> TokenForms { get; } = [];
+
     public string TokenBody { get; set; } = string.Empty;
 
     public IReadOnlyList<(HttpMethod Method, string Path, string? Authorization)> Calls
@@ -106,6 +113,11 @@ internal sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> 
         if (request.RequestUri!.AbsolutePath.EndsWith("/protocol/openid-connect/token", StringComparison.Ordinal))
         {
             OnToken?.Invoke(request);
+            lock (TokenForms)
+            {
+                TokenForms.Add(request.Content!.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult());
+            }
+
             var body = TokenBody.Length > 0
                 ? TokenBody
                 : $$"""{"access_token":"{{IdentityHarness.Token}}","expires_in":{{ExpiresIn}},"token_type":"Bearer"}""";

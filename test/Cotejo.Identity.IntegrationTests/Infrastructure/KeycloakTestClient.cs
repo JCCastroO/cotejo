@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cotejo.Application.Tenancy;
+using Cotejo.Application.Tenancy.Onboarding;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,12 +26,15 @@ internal sealed class KeycloakTestClient : IDisposable
         {
             ["Identity:BaseAddress"] = keycloak.BaseAddress.ToString(),
             ["Identity:ProvisionerClientSecret"] = KeycloakFixture.ProvisionerSecret,
+            ["Identity:OnboardingClientSecret"] = KeycloakFixture.OnboardingSecret,
         });
         builder.AddIdentity();
         _host = builder.Build();
     }
 
     public ITenantClientManager Manager => _host.Services.GetRequiredService<ITenantClientManager>();
+
+    public ITenantAdminProvisioner Provisioner => _host.Services.GetRequiredService<ITenantAdminProvisioner>();
 
     public async Task<string> TokenAsync(string clientId, string secret)
     {
