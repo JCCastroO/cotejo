@@ -9,6 +9,15 @@
   "rememberMe": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@cotejo.test",
+    "fromDisplayName": "Cotejo (DEVELOPMENT)",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "editUsernameAllowed": false,
   "accessTokenLifespan": 300,
   "eventsEnabled": true,
@@ -374,6 +383,30 @@
       "secret": "${COTEJO_PROVISIONER_SECRET}"
     },
     {
+      "clientId": "cotejo-onboarding",
+      "name": "Cotejo onboarding (Admin API user management, client credentials only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": [],
+      "secret": "${COTEJO_ONBOARDING_SECRET}"
+    },
+    {
       "clientId": "cotejo-backoffice-dev",
       "name": "Cotejo back-office dev client (platform principal, client credentials only, Development only)",
       "enabled": true,
@@ -614,6 +647,17 @@
         "realm-management": [
           "view-clients",
           "manage-clients"
+        ]
+      }
+    },
+    {
+      "username": "service-account-cotejo-onboarding",
+      "enabled": true,
+      "serviceAccountClientId": "cotejo-onboarding",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "manage-users"
         ]
       }
     }

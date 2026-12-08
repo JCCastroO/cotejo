@@ -280,3 +280,11 @@ Added by task #129 (does not change the decision above).
   (the attribute lists `oidc-hardcoded-claim-mapper`, `oidc-hardcoded-role-mapper` and `oidc-audience-mapper`). Any
   non-Development realm must set the same, or "create client" answers 403 and the provisioner keeps
   `manage-clients` only (ADR-0011 section 5).
+
+Added by task #141 (does not change the decision above).
+
+- Mailpit `docker.io/axllent/mailpit:v1.34.1` (MIT), no new NuGet package. The AppHost adds it with
+  `AddContainer("mailpit", ...)` in Development only (SMTP 1025, web UI 8025, no volume), and the realm file points
+  the realm SMTP at host `mailpit`, port 1025 (ADR-0014 section 7). The tag is an explicit version, never `latest`;
+  `KeycloakFixture` starts the same tag through the generic Testcontainers API on a network shared with Keycloak.
+  Bump both together.

@@ -25,15 +25,27 @@ var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secr
 // (Parameters:cotejo-provisioner-secret). Keycloak reads it into the imported realm through the ${...}
 // placeholder of the realm file, and the Api reads it as Identity:ProvisionerClientSecret. Never a literal.
 var provisionerSecret = builder.AddParameter("cotejo-provisioner-secret", secret: true);
+// The onboarding client (ADR-0014 section 6) is a separate client that holds user management only. Its
+// secret is the secret parameter cotejo-onboarding-secret (Parameters:cotejo-onboarding-secret), injected
+// into the realm file the same way. Never a literal.
+var onboardingSecret = builder.AddParameter("cotejo-onboarding-secret", secret: true);
 var keycloak = builder.AddKeycloak("keycloak", adminPassword: keycloakAdminPassword)
     .WithImageTag("26.8")
-    .WithEnvironment("COTEJO_PROVISIONER_SECRET", provisionerSecret);
+    .WithEnvironment("COTEJO_PROVISIONER_SECRET", provisionerSecret)
+    .WithEnvironment("COTEJO_ONBOARDING_SECRET", onboardingSecret);
 
 // ADR-0011 section 6: the realm file is a Development-only artifact (fixed dev passwords and secrets),
 // so it is mounted and imported only when the AppHost runs in Development.
 if (builder.Environment.IsDevelopment())
 {
     keycloak.WithRealmImport("./Keycloak/cotejo-realm.json");
+
+    // ADR-0014 section 7: the realm file points Keycloak's SMTP at host "mailpit", port 1025 (the resource
+    // name is the container's network alias). Mailpit catches the invite e-mails; its web UI is on 8025.
+    // Image tag pinned (ADR-0005 note, task #141); no volume, so the inbox is discarded on restart.
+    builder.AddContainer("mailpit", "docker.io/axllent/mailpit", "v1.34.1")
+        .WithEndpoint(targetPort: 1025, name: "smtp")
+        .WithHttpEndpoint(targetPort: 8025, name: "http");
 }
 
 // AddProject<T> is obsolete in Aspire 17 in favour of AddDotnetProject(name, path); the task
