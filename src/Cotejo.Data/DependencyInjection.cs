@@ -6,6 +6,7 @@ using Cotejo.Data.Ingestion;
 using Cotejo.Data.Insights;
 using Cotejo.Data.Ledger;
 using Cotejo.Data.Messaging;
+using Cotejo.Data.MultiTenancy;
 using Cotejo.Data.Reconciliation;
 using Cotejo.Data.Seeding;
 using Cotejo.Data.Tenancy;
@@ -58,6 +59,8 @@ public static class DependencyInjection
         builder.AddNpgsqlDbContext<CotejoDbContext>(
             ConnectionName,
             configureDbContextOptions: options => options.UseNpgsql(CotejoDbContextOptions.ConfigureNpgsql));
+
+        builder.Services.AddTenantBoundDbContext<CotejoDbContext>();
 
         builder.Services.AddIntegrationEventRegistry();
         builder.Services.TryAddSingleton(TimeProvider.System);
