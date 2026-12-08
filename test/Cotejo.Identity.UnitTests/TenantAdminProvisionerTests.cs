@@ -228,6 +228,43 @@ public class TenantAdminProvisionerTests
         harness.Handler.Calls.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Invite_lifetime_72_00_00_is_72_days_in_dotnet_and_fails_validation()
+    {
+        var script = new Script { Override = (request, target) => InviteRoutes(request, target, HttpStatusCode.NoContent) };
+        using var harness = new IdentityHarness(script.Handle, inviteLifetime: "72:00:00");
+
+        var act = async () => await Provisioner(harness).SendInviteAsync(UserId, OnboardingId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>()
+            .WithMessage("*InviteLinkLifetime*");
+    }
+
+    [Fact]
+    public async Task Invite_lifetime_3_00_00_00_gives_a_lifespan_of_259200_seconds()
+    {
+        var script = new Script { Override = (request, target) => InviteRoutes(request, target, HttpStatusCode.NoContent) };
+        using var harness = new IdentityHarness(script.Handle, inviteLifetime: "3.00:00:00");
+
+        await Provisioner(harness).SendInviteAsync(UserId, OnboardingId, CancellationToken.None);
+
+        script.Requests.Single(item => item.Method == HttpMethod.Put).Target.Should().EndWith("lifespan=259200");
+    }
+
+    [Fact]
+    public async Task Token_logs_name_the_admin_client_kind_and_say_nothing_about_a_provisioner()
+    {
+        using var harness = new IdentityHarness(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        harness.Handler.TokenStatus = 401;
+
+        await Provisioner(harness).GetAsync(UserId, CancellationToken.None);
+
+        var token = harness.Logs.GetSnapshot().Where(record => record.Category.EndsWith("AdminTokenProvider", StringComparison.Ordinal)).ToList();
+        token.Should().NotBeEmpty();
+        token.Should().OnlyContain(record => record.Message.Contains("Onboarding", StringComparison.Ordinal)
+            && !record.Message.Contains("Provisioner", StringComparison.Ordinal));
+    }
+
     // Role ---------------------------------------------------------------------------------------------------
 
     private static string AvailableRole(string role = "tenant-admin", string client = "cotejo-api") =>

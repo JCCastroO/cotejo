@@ -78,9 +78,9 @@ internal sealed partial class AdminTokenProvider(
 
         if (!response.IsSuccessStatusCode)
         {
-            LogTokenRequestFailed((int)response.StatusCode);
+            LogTokenRequestFailed(kind.ToString(), (int)response.StatusCode);
             throw new HttpRequestException(
-                "The identity provider refused the provisioner token request.", inner: null, response.StatusCode);
+                "The identity provider refused the Admin API token request.", inner: null, response.StatusCode);
         }
 
         TokenResponse? token = null;
@@ -95,9 +95,9 @@ internal sealed partial class AdminTokenProvider(
 
         if (token is not { AccessToken.Length: > 0 })
         {
-            LogTokenResponseInvalid();
+            LogTokenResponseInvalid(kind.ToString());
             throw new HttpRequestException(
-                "The identity provider returned an unusable provisioner token response.",
+                "The identity provider returned an unusable Admin API token response.",
                 inner: null,
                 HttpStatusCode.BadGateway);
         }
@@ -105,7 +105,7 @@ internal sealed partial class AdminTokenProvider(
         var now = timeProvider.GetUtcNow();
         var lifetime = TimeSpan.FromSeconds(Math.Max(0, token.ExpiresIn - settings.TokenRefreshSkewSeconds));
         _cached = new CachedToken(token.AccessToken, now + lifetime);
-        LogTokenAcquired(token.ExpiresIn);
+        LogTokenAcquired(kind.ToString(), token.ExpiresIn);
 
         return token.AccessToken;
     }
@@ -117,22 +117,22 @@ internal sealed partial class AdminTokenProvider(
     private partial void LogClientNotConfigured(string client);
 
     [LoggerMessage(
-        EventId = IdentityLogEvents.ProvisionerTokenAcquired,
+        EventId = IdentityLogEvents.AdminTokenAcquired,
         Level = LogLevel.Debug,
-        Message = "Provisioner token acquired, valid for {ExpiresInSeconds} s.")]
-    private partial void LogTokenAcquired(int expiresInSeconds);
+        Message = "Admin API token acquired for client {Client}, valid for {ExpiresInSeconds} s.")]
+    private partial void LogTokenAcquired(string client, int expiresInSeconds);
 
     [LoggerMessage(
-        EventId = IdentityLogEvents.ProvisionerTokenRequestFailed,
+        EventId = IdentityLogEvents.AdminTokenRequestFailed,
         Level = LogLevel.Warning,
-        Message = "Provisioner token request failed with status {StatusCode}.")]
-    private partial void LogTokenRequestFailed(int statusCode);
+        Message = "Admin API token request for client {Client} failed with status {StatusCode}.")]
+    private partial void LogTokenRequestFailed(string client, int statusCode);
 
     [LoggerMessage(
-        EventId = IdentityLogEvents.ProvisionerTokenResponseInvalid,
+        EventId = IdentityLogEvents.AdminTokenResponseInvalid,
         Level = LogLevel.Warning,
-        Message = "Provisioner token response was not usable.")]
-    private partial void LogTokenResponseInvalid();
+        Message = "Admin API token response for client {Client} was not usable.")]
+    private partial void LogTokenResponseInvalid(string client);
 
     private sealed record CachedToken(string Value, DateTimeOffset RefreshAt);
 

@@ -246,6 +246,17 @@ What is already decided:
   - creating a client;
   - updating the realm;
   - assigning a `realm-management` role.
+
+  **Amendment (task #142): how the adapter resolves the `tenant-admin` role.** Assigning a client role needs the
+  role id and the `cotejo-api` client's internal id. Against the pinned Keycloak 26.8, `manage-users` and
+  `view-users` get 403 on `GET clients` and on `GET clients/{id}/roles/{name}`, and adding `query-clients` alone
+  does not help (the client list comes back empty). The adapter therefore reads the admin console's endpoint
+  `GET admin/realms/{realm}/ui-ext/available-roles/users/{id}?search=tenant-admin`, which needs user-management
+  rights only. **This endpoint is undocumented and is not a stable contract.** The Keycloak and Mailpit
+  integration tests against the pinned Keycloak 26.8 are the upgrade guard: a Keycloak bump must keep them green.
+  If the endpoint changes, the fallback is to grant `query-clients` and `view-clients` (note that `view-clients`
+  can read client secrets, which breaks the minimum-set tests above), or to put fixed role and client UUIDs in the
+  realm file and in configuration, and use only documented endpoints.
 - **Why a separate client:**
   - tenant credential self-service is triggered by tenants and runs often; it never holds `manage-users`;
   - onboarding is platform-only and rare; it never holds `manage-clients`;
@@ -278,7 +289,8 @@ What is already decided:
 
 - The admin user is created with required actions **`UPDATE_PASSWORD`** and **`VERIFY_EMAIL`**. Keycloak then
   sends `execute-actions-email` with a **72 h** link lifetime:
-  - the lifetime is set by `Onboarding:InviteLinkLifetime`, default `72:00:00`;
+  - the lifetime is set by `Onboarding:InviteLinkLifetime`, default 72 hours. Configure it as `3.00:00:00`:
+    .NET parses `72:00:00` as 72 days, and the adapter rejects values above 30 days;
   - it is passed as the `lifespan` parameter of each call.
 - No password ever passes through Cotejo, and the endpoint never returns a secret. A repeated call therefore
   cannot leak one.
@@ -397,7 +409,8 @@ Personal staff logins with MFA (§1) and "abandon onboarding" (§5) are follow-u
 
 ## Resolved questions (answered 2026-12-07)
 
-1. **First-user credential.** Invite e-mail (set password + verify e-mail), 72 h link lifetime. The sender
+1. **First-user credential.** Invite e-mail (set password + verify e-mail), 72 hours link lifetime (configured as
+   `3.00:00:00`, not `72:00:00`, which .NET reads as 72 days). The sender
    address is environment configuration (realm SMTP `from`); Development uses Mailpit. The temporary password
    is rejected (§7).
 2. **Onboarding fields and uniqueness.** Left to the team, and recorded in §4:
