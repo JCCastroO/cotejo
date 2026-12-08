@@ -59,6 +59,42 @@ public sealed class SecondChargeHandler(DispatchJournal journal, ScopeProbe scop
     public override string ConsumerName => Name;
 }
 
+/// <summary>Singleton journal of the tenant each <see cref="TenantProbeChargeHandler"/> saw.</summary>
+public sealed class TenantJournal
+{
+    private readonly ConcurrentQueue<Guid> _tenants = new();
+
+    public IReadOnlyList<Guid> Tenants => [.. _tenants];
+
+    public void Record(Guid tenantId) => _tenants.Enqueue(tenantId);
+}
+
+/// <summary>
+/// Reads <see cref="Cotejo.Application.Abstractions.MultiTenancy.ITenantContext"/> in its constructor, so it
+/// only builds when the dispatcher set the tenant before resolving the handler.
+/// </summary>
+public sealed class TenantProbeChargeHandler : IIntegrationEventHandler<TestChargeRecorded>
+{
+    public const string Name = "ledger.tenant-probe-charge";
+
+    private readonly Guid _tenantId;
+    private readonly TenantJournal _journal;
+
+    public TenantProbeChargeHandler(Cotejo.Application.Abstractions.MultiTenancy.ITenantContext tenant, TenantJournal journal)
+    {
+        _tenantId = tenant.TenantId;
+        _journal = journal;
+    }
+
+    public string ConsumerName => Name;
+
+    public ValueTask<Result> HandleAsync(TestChargeRecorded integrationEvent, CancellationToken cancellationToken)
+    {
+        _journal.Record(_tenantId);
+        return ValueTask.FromResult(Result.Success());
+    }
+}
+
 public sealed class ThrowingChargeHandler(DispatchJournal journal, ScopeProbe scope)
     : RecordingHandler<TestChargeRecorded>(journal, scope)
 {

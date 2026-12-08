@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Application.Ledger.IntegrationEvents;
 using Cotejo.Data.IntegrationTests.Messaging.Fixtures;
 using Cotejo.Data.Messaging;
@@ -16,6 +17,8 @@ namespace Cotejo.Data.IntegrationTests.Messaging;
 public sealed class OutboxWriterMappingTests : IDisposable
 {
     private const string UnusedConnectionString = "Host=localhost;Port=1;Database=unused;Username=u;Password=p";
+
+    private static readonly Guid Tenant = Guid.CreateVersion7();
 
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 30, 15, 123, TimeSpan.Zero);
 
@@ -124,7 +127,7 @@ public sealed class OutboxWriterMappingTests : IDisposable
     [Fact]
     public void Enqueue_of_an_unregistered_event_throws_and_adds_nothing()
     {
-        var act = () => CreateWriter().Enqueue(new UnregisteredEvent(EntityId.New(), Now, EntityId.New()), "Charge", EntityId.New());
+        var act = () => CreateWriter().Enqueue(new UnregisteredEvent(EntityId.New(), Now, Tenant), "Charge", EntityId.New());
 
         act.Should().Throw<InvalidOperationException>();
         _context.ChangeTracker.Entries().Should().BeEmpty();
@@ -140,13 +143,52 @@ public sealed class OutboxWriterMappingTests : IDisposable
         _context.ChangeTracker.Entries().Should().BeEmpty();
     }
 
+    [Fact]
+    public void Enqueue_throws_when_the_event_tenant_differs_from_the_resolved_tenant_and_adds_nothing()
+    {
+        var other = NewEvent(tenant: Guid.CreateVersion7());
+
+        var act = () => CreateWriter().Enqueue(other, "Charge", EntityId.New());
+
+        act.Should().Throw<InvalidOperationException>()
+            .Which.Message.Should().NotContain(Tenant.ToString()).And.NotContain(other.TenantId.ToString());
+        _context.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Enqueue_with_no_resolved_tenant_throws_when_there_is_no_actor_or_the_actor_is_not_platform()
+    {
+        foreach (var actor in new ActorKind?[] { null, ActorKind.User, ActorKind.Service })
+        {
+            var act = () => CreateWriterWithoutTenant(actor).Enqueue(NewEvent(), "Charge", EntityId.New());
+
+            act.Should().Throw<InvalidOperationException>();
+        }
+
+        _context.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Enqueue_with_no_resolved_tenant_is_allowed_for_a_platform_actor()
+    {
+        var evt = NewEvent();
+
+        CreateWriterWithoutTenant(ActorKind.Platform).Enqueue(evt, "Charge", EntityId.New());
+
+        SingleMessage().TenantId.Should().Be(evt.TenantId);
+    }
+
     private OutboxMessage SingleMessage() =>
         _context.ChangeTracker.Entries<OutboxMessage>().Should().ContainSingle().Subject.Entity;
 
-    private OutboxWriter CreateWriter() => new(_context, _registry, new FixedTimeProvider(Now));
+    private OutboxWriter CreateWriter() =>
+        new(_context, _registry, new FixedTimeProvider(Now), new FixedTenantContext(Tenant), new FixedActor(null));
 
-    private static OutboxWriterTestChargeRecorded NewEvent() =>
-        new(EntityId.New(), Now.AddMinutes(-1), EntityId.New(), "ch_42", 10m);
+    private OutboxWriter CreateWriterWithoutTenant(ActorKind? actor) =>
+        new(_context, _registry, new FixedTimeProvider(Now), new FixedTenantContext(null), new FixedActor(actor));
+
+    private static OutboxWriterTestChargeRecorded NewEvent(Guid? tenant = null) =>
+        new(EntityId.New(), Now.AddMinutes(-1), tenant ?? Tenant, "ch_42", 10m);
 
     private sealed record UnregisteredEvent(Guid EventId, DateTimeOffset OccurredAt, Guid TenantId) : IIntegrationEvent;
 }

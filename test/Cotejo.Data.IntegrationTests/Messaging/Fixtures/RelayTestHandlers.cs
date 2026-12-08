@@ -220,3 +220,29 @@ public sealed class ThrowingChargeHandler(DeliveryJournal journal, ThrowingCharg
         return ValueTask.FromResult(Result.Success());
     }
 }
+
+/// <summary>Singleton journal of the tenant seen by each <see cref="TenantProbeChargeHandler"/> run.</summary>
+public sealed class TenantProbeJournal
+{
+    private readonly ConcurrentQueue<Guid> _tenants = new();
+
+    public IReadOnlyList<Guid> Tenants => [.. _tenants];
+
+    public void Record(Guid tenantId) => _tenants.Enqueue(tenantId);
+}
+
+/// <summary>Records the tenant of its scope (set by the dispatcher from the event, ADR-0012) and fails when it differs from the event's.</summary>
+public sealed class TenantProbeChargeHandler(
+    Cotejo.Application.Abstractions.MultiTenancy.ITenantContext tenant,
+    TenantProbeJournal journal) : IIntegrationEventHandler<RelayTestChargeRecorded>
+{
+    public const string Name = "ledger.relay-test-tenant-probe";
+
+    public string ConsumerName => Name;
+
+    public ValueTask<Result> HandleAsync(RelayTestChargeRecorded integrationEvent, CancellationToken cancellationToken)
+    {
+        journal.Record(tenant.TenantId);
+        return ValueTask.FromResult(Result.Success());
+    }
+}

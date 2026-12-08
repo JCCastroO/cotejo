@@ -240,6 +240,25 @@ public sealed class PostgresOutboxRelayTests(PostgreSqlFixture postgres) : IAsyn
         (await _database.ReadOutboxStatesAsync()).Should().ContainSingle().Which.ProcessedAt.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Handlers_run_with_the_tenant_of_the_event_and_the_relay_logs_no_tenant_id()
+    {
+        var journal = new TenantProbeJournal();
+        using var host = CreateHost(services => services
+            .AddSingleton(journal)
+            .AddIntegrationEventHandler<RelayTestChargeRecorded, TenantProbeChargeHandler>());
+        var first = NewEvent("ch_1", 10m);
+        var second = NewEvent("ch_2", 20m);
+        await host.EnqueueAsync([first, second]);
+
+        (await host.Relay.ProcessBatchAsync(CancellationToken.None)).Should().Be(2);
+
+        journal.Tenants.Should().BeEquivalentTo([first.TenantId, second.TenantId]);
+        var logged = string.Join('\n', host.Logs.Entries.Select(entry =>
+            entry.Message + " " + string.Join(' ', entry.Properties.Values)));
+        logged.Should().NotContain(first.TenantId.ToString()).And.NotContain(second.TenantId.ToString());
+    }
+
     private RelayTestHost CreateHost(Action<IServiceCollection>? configureServices = null, int? batchSize = null) =>
         RelayTestHost.Create(_database.ConnectionString, configureServices, batchSize);
 

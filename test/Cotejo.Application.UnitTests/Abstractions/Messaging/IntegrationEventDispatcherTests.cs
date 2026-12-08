@@ -1,4 +1,5 @@
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Application.Ledger.IntegrationEvents;
 using Cotejo.Application.Reconciliation.IntegrationEvents;
 using Cotejo.Application.UnitTests.Abstractions.Messaging.Fixtures;
@@ -409,6 +410,47 @@ public sealed class IntegrationEventDispatcherTests
             (FirstChargeHandler.Name, false),
             (SecondChargeHandler.Name, false));
         results.Should().OnlyContain(result => result.ErrorMessage!.Contains(nameof(IConsumerExecution), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Sets_the_tenant_of_the_event_in_each_handler_scope_before_the_handler_is_resolved()
+    {
+        using var provider = Build(services =>
+        {
+            services.AddSingleton<TenantJournal>();
+            services.AddIntegrationEventHandler<TestChargeRecorded, TenantProbeChargeHandler>();
+            services.AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>();
+        });
+
+        var results = await Dispatcher(provider).DispatchAsync(Charge, CancellationToken.None);
+
+        results.Should().OnlyContain(result => result.IsSuccess);
+        provider.GetRequiredService<TenantJournal>().Tenants.Should().Equal(Charge.TenantId);
+    }
+
+    [Fact]
+    public async Task Does_not_set_the_tenant_of_the_caller_scope()
+    {
+        using var provider = Build(services => services
+            .AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>());
+        using var callerScope = provider.CreateScope();
+
+        await Dispatcher(callerScope.ServiceProvider).DispatchAsync(Charge, CancellationToken.None);
+
+        callerScope.ServiceProvider.GetRequiredService<ITenantContext>().TryGetTenantId(out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_event_with_an_empty_tenant_fails_the_handler_without_running_it()
+    {
+        using var provider = Build(services => services
+            .AddIntegrationEventHandler<TestChargeRecorded, FirstChargeHandler>());
+        var noTenant = Charge with { TenantId = Guid.Empty };
+
+        var results = await Dispatcher(provider).DispatchAsync(noTenant, CancellationToken.None);
+
+        results.Should().ContainSingle().Which.IsSuccess.Should().BeFalse();
+        Runs(provider).Should().BeEmpty();
     }
 
     [Fact]
