@@ -7,15 +7,16 @@ using Microsoft.Extensions.Options;
 namespace Cotejo.Identity;
 
 /// <summary>
-/// Obtains the provisioner access token by client credentials (ADR-0011 section 5) and caches it until
+/// Obtains the access token of one Admin API client (the provisioner or the onboarding client) by client credentials (ADR-0011 section 5) and caches it until
 /// shortly before <c>exp</c> (ADR-0013 section 4). Concurrent callers share one token request. The token and
 /// the client secret are never logged: failures log only the HTTP status code.
 /// </summary>
-internal sealed partial class ProvisionerTokenProvider(
+internal sealed partial class AdminTokenProvider(
+    AdminClientKind kind,
     IHttpClientFactory httpClientFactory,
     IOptions<IdentityOptions> options,
     TimeProvider timeProvider,
-    ILogger<ProvisionerTokenProvider> logger)
+    ILogger<AdminTokenProvider> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile CachedToken? _cached;
@@ -54,12 +55,22 @@ internal sealed partial class ProvisionerTokenProvider(
     private async Task<string> RequestAsync(CancellationToken cancellationToken)
     {
         var settings = options.Value;
+        var (clientId, secret) = kind == AdminClientKind.Onboarding
+            ? (settings.OnboardingClientId, settings.OnboardingClientSecret)
+            : (settings.ProvisionerClientId, settings.ProvisionerClientSecret);
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            LogClientNotConfigured(kind.ToString());
+            throw new HttpRequestException(
+                "The identity provider client secret is not configured.", inner: null, HttpStatusCode.Unauthorized);
+        }
+
         using var client = httpClientFactory.CreateClient(IdentityHttpClients.Token);
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "client_credentials",
-            ["client_id"] = settings.ProvisionerClientId,
-            ["client_secret"] = settings.ProvisionerClientSecret!,
+            ["client_id"] = clientId,
+            ["client_secret"] = secret,
         });
 
         var path = $"realms/{Uri.EscapeDataString(settings.Realm)}/protocol/openid-connect/token";
@@ -98,6 +109,12 @@ internal sealed partial class ProvisionerTokenProvider(
 
         return token.AccessToken;
     }
+
+    [LoggerMessage(
+        EventId = IdentityLogEvents.AdminClientNotConfigured,
+        Level = LogLevel.Warning,
+        Message = "The identity provider client {Client} has no configured secret.")]
+    private partial void LogClientNotConfigured(string client);
 
     [LoggerMessage(
         EventId = IdentityLogEvents.ProvisionerTokenAcquired,

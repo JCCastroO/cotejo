@@ -22,6 +22,12 @@ public sealed class IdentityOptions
     /// <summary>The provisioner client secret. Never logged, never in an error message.</summary>
     public string? ProvisionerClientSecret { get; set; }
 
+    /// <summary>The onboarding client (ADR-0014 section 6): user management only.</summary>
+    public string OnboardingClientId { get; set; } = "cotejo-onboarding";
+
+    /// <summary>The onboarding client secret. Never logged. Required only when onboarding calls are made.</summary>
+    public string? OnboardingClientSecret { get; set; }
+
     /// <summary>Seconds before <c>expires_in</c> at which the cached token is refreshed.</summary>
     public int TokenRefreshSkewSeconds { get; set; } = 30;
 }

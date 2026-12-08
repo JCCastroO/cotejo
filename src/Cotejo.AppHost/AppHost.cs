@@ -66,6 +66,8 @@ builder.AddProject<Projects.Cotejo_Api>("api")
         ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/cotejo"))
     // ADR-0013 section 4: Cotejo.Identity calls the Keycloak Admin API as the cotejo-provisioner client.
     .WithEnvironment("Identity__BaseAddress", keycloak.GetEndpoint("http"))
-    .WithEnvironment("Identity__ProvisionerClientSecret", provisionerSecret);
+    .WithEnvironment("Identity__ProvisionerClientSecret", provisionerSecret)
+    // ADR-0014 section 6: the onboarding adapter calls the Admin API as the cotejo-onboarding client (users only).
+    .WithEnvironment("Identity__OnboardingClientSecret", onboardingSecret);
 
 builder.Build().Run();
