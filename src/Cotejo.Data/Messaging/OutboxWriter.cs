@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
 
 namespace Cotejo.Data.Messaging;
 
@@ -25,8 +26,20 @@ namespace Cotejo.Data.Messaging;
 /// Besides the scoped context it uses two stateless singletons: the <see cref="IntegrationEventRegistry"/>
 /// for the stable name and the payload, and the <see cref="TimeProvider"/> for the timestamps.
 /// </para>
+/// <para>
+/// Tenant rule (ADR-0012 section 2, task #124): the event stays the source of <c>tenant_id</c>, and the writer
+/// checks it against the scope's <see cref="ITenantContext"/>. When a tenant is resolved, a different
+/// <see cref="IIntegrationEvent.TenantId"/> throws. When none is, only a <see cref="ActorKind.Platform"/> actor
+/// may enqueue (a platform action concerns a tenant it does not belong to). Exception messages never carry a
+/// tenant id.
+/// </para>
 /// </remarks>
-public sealed class OutboxWriter(CotejoDbContext dbContext, IntegrationEventRegistry registry, TimeProvider timeProvider)
+public sealed class OutboxWriter(
+    CotejoDbContext dbContext,
+    IntegrationEventRegistry registry,
+    TimeProvider timeProvider,
+    ITenantContext tenantContext,
+    ICurrentActor currentActor)
     : IOutbox
 {
     /// <inheritdoc />
@@ -34,12 +47,14 @@ public sealed class OutboxWriter(CotejoDbContext dbContext, IntegrationEventRegi
     /// <exception cref="ArgumentException"><paramref name="aggregateType"/> is empty or white space.</exception>
     /// <exception cref="InvalidOperationException">
     /// The event type is not registered in the registry, or an event with the same
-    /// <see cref="IIntegrationEvent.EventId"/> is already enqueued in this unit of work.
+    /// <see cref="IIntegrationEvent.EventId"/> is already enqueued in this unit of work, the event's tenant differs
+    /// from the scope's tenant, or the scope has no tenant and its actor is not a platform actor.
     /// </exception>
     public void Enqueue(IIntegrationEvent evt, string aggregateType, Guid aggregateId)
     {
         ArgumentNullException.ThrowIfNull(evt);
         ArgumentException.ThrowIfNullOrWhiteSpace(aggregateType);
+        EnsureTenantAllowed(evt);
 
         var messages = dbContext.Set<OutboxMessage>();
 
@@ -65,6 +80,40 @@ public sealed class OutboxWriter(CotejoDbContext dbContext, IntegrationEventRegi
             CurrentTraceParent(),
             createdAt: now,
             nextAttemptAt: now));
+    }
+
+    private void EnsureTenantAllowed(IIntegrationEvent evt)
+    {
+        if (tenantContext.TryGetTenantId(out var tenantId))
+        {
+            if (evt.TenantId != tenantId)
+            {
+                throw new InvalidOperationException(
+                    "The integration event belongs to a different tenant than the current scope; "
+                    + "an event is enqueued for the tenant being served.");
+            }
+
+            return;
+        }
+
+        if (!IsPlatformActor())
+        {
+            throw new InvalidOperationException(
+                "No tenant was resolved for this scope; only a platform actor may enqueue an integration event without one.");
+        }
+    }
+
+    // ICurrentActor throws when the scope has no actor; that is "not a platform actor".
+    private bool IsPlatformActor()
+    {
+        try
+        {
+            return currentActor.Kind == ActorKind.Platform;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     // Only a W3C id is a valid traceparent; a hierarchical id cannot continue the trace in the relay.

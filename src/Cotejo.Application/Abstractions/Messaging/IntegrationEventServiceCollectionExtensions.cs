@@ -1,3 +1,4 @@
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -34,6 +35,9 @@ public static class IntegrationEventServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         GetOrAddInstance<IntegrationEventHandlerRegistry>(services, nameof(AddIntegrationEventHandler));
+
+        // Each handler scope gets its tenant from the event (ADR-0012 section 2).
+        services.AddTenantContext();
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(IIntegrationEventDispatcher)))
         {
             services.AddSingleton<IIntegrationEventDispatcher, IntegrationEventDispatcher>();

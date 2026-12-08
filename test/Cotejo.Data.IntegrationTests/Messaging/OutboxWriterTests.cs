@@ -18,6 +18,8 @@ namespace Cotejo.Data.IntegrationTests.Messaging;
 [Collection(PostgreSqlCollection.Name)]
 public sealed class OutboxWriterTests(PostgreSqlFixture postgres) : IAsyncLifetime
 {
+    private static readonly Guid Tenant = Guid.CreateVersion7();
+
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 30, 15, 123, TimeSpan.Zero);
 
     private readonly string _databaseName = $"outbox_writer_{Guid.NewGuid():N}";
@@ -188,11 +190,12 @@ public sealed class OutboxWriterTests(PostgreSqlFixture postgres) : IAsyncLifeti
         new(
             EventId: EntityId.New(),
             OccurredAt: new DateTimeOffset(2026, 12, 4, 7, 30, 0, TimeSpan.FromHours(-3)),
-            TenantId: EntityId.New(),
+            TenantId: Tenant,
             ChargeId: "ch_42",
             Amount: 1234.56m);
 
-    private OutboxWriter CreateWriter(CotejoDbContext context) => new(context, _registry, new FixedTimeProvider(Now));
+    private OutboxWriter CreateWriter(CotejoDbContext context) =>
+        new(context, _registry, new FixedTimeProvider(Now), new FixedTenantContext(Tenant), new FixedActor(null));
 
     // Same provider options as AddData (history in schema messaging, retrying strategy like Aspire),
     // plus the test-only business table in the model.

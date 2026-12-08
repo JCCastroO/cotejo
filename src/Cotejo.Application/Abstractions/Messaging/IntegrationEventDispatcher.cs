@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Domain.Results;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,6 +39,11 @@ namespace Cotejo.Application.Abstractions.Messaging;
 /// event's <see cref="IIntegrationEvent.EventId"/>: the guard wraps the handler in its own transaction
 /// and skips it when that consumer already processed the event. A guard that cannot be resolved fails
 /// the handler's delivery; a handler never runs unguarded. A skipped handler is a success.
+/// </para>
+/// <para>
+/// In each handler scope, before the handler is resolved, the dispatcher sets <see cref="ITenantContext"/> from
+/// the event's <see cref="IIntegrationEvent.TenantId"/> (ADR-0012 section 2): background work has no token. The
+/// actor is left unset. An event with an empty tenant fails its handlers. The tenant is never logged.
 /// </para>
 /// </remarks>
 public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
@@ -126,6 +132,9 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
         string? consumerName = null;
         try
         {
+            // Background work has no token: the tenant comes from the event itself (ADR-0012 section 2), and is
+            // set before the handler is resolved so its dependencies see ITenantContext. Never logged.
+            services.GetRequiredService<ITenantContextSetter>().Set(integrationEvent.TenantId);
             var handler = services.GetRequiredService(handlerType);
             consumerName = invoker.ConsumerName(handler);
             var guard = services.GetRequiredService<IConsumerExecution>();

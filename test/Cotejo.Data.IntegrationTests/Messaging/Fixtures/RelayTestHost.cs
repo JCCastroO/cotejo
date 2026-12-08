@@ -1,4 +1,5 @@
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Cotejo.Application.Ledger.IntegrationEvents;
 using Cotejo.Data.Messaging;
 using Microsoft.Extensions.Configuration;
@@ -102,14 +103,19 @@ public sealed class RelayTestHost : IDisposable
     /// <summary>Writes the events to the outbox through <see cref="IOutbox"/> and commits them.</summary>
     public async Task EnqueueAsync(IEnumerable<IIntegrationEvent> events)
     {
-        await using var scope = Services.CreateAsyncScope();
-        var outbox = scope.ServiceProvider.GetRequiredService<IOutbox>();
-        foreach (var evt in events)
+        // One unit of work per tenant: the writer only accepts events of the scope's tenant (ADR-0012).
+        foreach (var tenantEvents in events.GroupBy(evt => evt.TenantId))
         {
-            outbox.Enqueue(evt, "Charge", evt.EventId);
-        }
+            await using var scope = Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().Set(tenantEvents.Key);
+            var outbox = scope.ServiceProvider.GetRequiredService<IOutbox>();
+            foreach (var evt in tenantEvents)
+            {
+                outbox.Enqueue(evt, "Charge", evt.EventId);
+            }
 
-        await scope.ServiceProvider.GetRequiredService<CotejoDbContext>().SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<CotejoDbContext>().SaveChangesAsync();
+        }
     }
 
     /// <summary>Calls the relay until a batch claims nothing; returns the total claimed.</summary>
