@@ -214,6 +214,29 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
+    public void AddData_keeps_pooling_with_the_tenant_bound_wrapper_and_the_single_public_constructor()
+    {
+        var builder = CreateBuilder();
+
+        builder.AddData();
+
+        using var provider = builder.Services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        CotejoDbContext first;
+        using (var scope = provider.CreateScope())
+        {
+            first = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+        }
+
+        using var next = provider.CreateScope();
+        next.ServiceProvider.GetRequiredService<CotejoDbContext>().Should().BeSameAs(first, "the context is pooled");
+        builder.Services.Count(d => d.ServiceType == typeof(CotejoDbContext)).Should().Be(1);
+        typeof(CotejoDbContext).GetConstructors().Should().ContainSingle()
+            .Which.GetParameters().Should().ContainSingle().Which.ParameterType
+            .Should().Be<DbContextOptions<CotejoDbContext>>();
+    }
+
+    [Fact]
     public void AddData_keeps_a_TimeProvider_registered_before_it()
     {
         var builder = CreateBuilder();

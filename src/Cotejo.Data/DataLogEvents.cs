@@ -27,4 +27,6 @@ internal static class DataLogEvents
     public const int ConsumerDeliverySkipped = 3020;
 
     public const int DevelopmentSeeded = 3030;
+
+    public const int TenantFilterBypassed = 3040;
 }
