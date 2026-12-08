@@ -14,6 +14,8 @@ public class KeycloakRealmFileTests
     private const string DevClient = "cotejo-dev";
     private const string BackOfficeClient = "cotejo-backoffice-dev";
     private const string ProvisionerSecretPlaceholder = "${COTEJO_PROVISIONER_SECRET}";
+    private const string OnboardingClient = "cotejo-onboarding";
+    private const string OnboardingSecretPlaceholder = "${COTEJO_ONBOARDING_SECRET}";
 
     private static readonly Lazy<JsonObject> Realm = new(() =>
         JsonNode.Parse(File.ReadAllText(RealmPath()))!.AsObject());
@@ -22,7 +24,7 @@ public class KeycloakRealmFileTests
 
     public static TheoryData<string> PersonClients => new("cotejo-web", DevClient);
 
-    public static TheoryData<string> MachineClients => new("cotejo-provisioner", BackOfficeClient);
+    public static TheoryData<string> MachineClients => new("cotejo-provisioner", OnboardingClient, BackOfficeClient);
 
     [Fact]
     public void Realm_is_named_cotejo_and_enabled()
@@ -41,7 +43,7 @@ public class KeycloakRealmFileTests
     [Fact]
     public void Realm_declares_exactly_the_expected_clients() =>
         Clients().Select(ClientId).Should().BeEquivalentTo(
-            "cotejo-api", "cotejo-web", DevClient, "cotejo-provisioner", BackOfficeClient);
+            "cotejo-api", "cotejo-web", DevClient, "cotejo-provisioner", OnboardingClient, BackOfficeClient);
 
     [Theory]
     [MemberData(nameof(ClientIds))]
@@ -278,7 +280,8 @@ public class KeycloakRealmFileTests
 
         secrets.Should().NotBeEmpty();
         secrets.Should().OnlyContain(secret =>
-            secret.StartsWith("DEV-ONLY-", StringComparison.Ordinal) || secret == ProvisionerSecretPlaceholder);
+            secret.StartsWith("DEV-ONLY-", StringComparison.Ordinal) || secret == ProvisionerSecretPlaceholder
+            || secret == OnboardingSecretPlaceholder);
     }
 
     [Fact]
@@ -290,6 +293,62 @@ public class KeycloakRealmFileTests
         source.Should().Contain("AddParameter(\"cotejo-provisioner-secret\", secret: true)")
             .And.Contain("WithEnvironment(\"COTEJO_PROVISIONER_SECRET\", provisionerSecret)")
             .And.Contain("WithEnvironment(\"Identity__ProvisionerClientSecret\", provisionerSecret)");
+    }
+
+    [Fact]
+    public void Onboarding_service_account_has_only_view_users_and_manage_users()
+    {
+        var account = Realm.Value["users"]!.AsArray()
+            .Single(user => user!["serviceAccountClientId"]?.GetValue<string>() == OnboardingClient)!;
+        var clientRoles = account["clientRoles"]!.AsObject();
+
+        clientRoles.Select(pair => pair.Key).Should().Equal("realm-management");
+        Strings(clientRoles["realm-management"]).Should().BeEquivalentTo("view-users", "manage-users");
+        account["realmRoles"].Should().BeNull();
+    }
+
+    [Fact]
+    public void Onboarding_client_can_call_the_admin_api_and_the_provisioner_holds_no_user_management()
+    {
+        Strings(Client(OnboardingClient)["defaultClientScopes"]).Should().BeEquivalentTo("basic", "kc-admin-api");
+
+        var provisioner = Realm.Value["users"]!.AsArray()
+            .Single(user => user!["serviceAccountClientId"]?.GetValue<string>() == "cotejo-provisioner")!;
+        Strings(provisioner["clientRoles"]!["realm-management"]).Should().NotContain("manage-users").And.NotContain("view-users");
+    }
+
+    [Fact]
+    public void Onboarding_secret_is_a_placeholder_filled_from_the_AppHost_secret_parameter()
+    {
+        Client(OnboardingClient)["secret"]!.GetValue<string>().Should().Be(OnboardingSecretPlaceholder);
+
+        var source = File.ReadAllText(Path.Combine(RepositoryLayout.RootDirectory, "src", "Cotejo.AppHost", "AppHost.cs"));
+        source.Should().Contain("AddParameter(\"cotejo-onboarding-secret\", secret: true)")
+            .And.Contain("WithEnvironment(\"COTEJO_ONBOARDING_SECRET\", onboardingSecret)");
+    }
+
+    [Fact]
+    public void Duplicate_emails_are_off_and_smtp_points_at_the_mailpit_container_with_a_fixed_dev_sender()
+    {
+        Realm.Value["duplicateEmailsAllowed"]!.GetValue<bool>().Should().BeFalse();
+
+        var smtp = Realm.Value["smtpServer"]!;
+        smtp["host"]!.GetValue<string>().Should().Be("mailpit");
+        smtp["port"]!.GetValue<string>().Should().Be("1025");
+        smtp["from"]!.GetValue<string>().Should().Be("no-reply@cotejo.test");
+        smtp["auth"]!.GetValue<string>().Should().Be("false");
+
+        var source = File.ReadAllText(Path.Combine(RepositoryLayout.RootDirectory, "src", "Cotejo.AppHost", "AppHost.cs"));
+        source.Should().Contain("AddContainer(\"mailpit\"");
+    }
+
+    [Fact]
+    public void Mailpit_image_tag_is_pinned_and_not_latest()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryLayout.RootDirectory, "src", "Cotejo.AppHost", "AppHost.cs"));
+
+        System.Text.RegularExpressions.Regex.IsMatch(source, "AddContainer\\(\"mailpit\", \"[^\"]*axllent/mailpit\", \"v\\d+\\.\\d+\\.\\d+\"\\)")
+            .Should().BeTrue("the image must be pinned to an explicit version tag (ADR-0005)");
     }
 
     [Fact]
