@@ -192,7 +192,8 @@ public sealed class OnboardingRequest : AggregateRoot
         return Result.Success();
     }
 
-    private static bool IsValidKey(string? key) =>
+    /// <summary>Whether <paramref name="key"/> is 1 to 64 printable ASCII characters.</summary>
+    public static bool IsValidKey(string? key) =>
         key is { Length: >= 1 and <= KeyMaxLength } && key.All(c => c is >= ' ' and <= '~');
 
     private Result InvalidTransition(string action) =>

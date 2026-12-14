@@ -14,6 +14,9 @@ namespace Cotejo.Application.Tenancy;
 /// </remarks>
 public interface ITenantRepository
 {
+    /// <summary>The unique index on the normalized CNPJ (ADR-0014 section 4); the name a unique violation reports.</summary>
+    public const string CnpjUniqueConstraintName = "ux_tenants_cnpj";
+
     /// <summary>Stages a new tenant; <see cref="SaveChangesAsync"/> writes it, with any outbox rows of the scope.</summary>
     void Add(Tenant tenant);
 

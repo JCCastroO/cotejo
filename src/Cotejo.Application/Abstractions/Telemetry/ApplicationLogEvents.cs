@@ -26,4 +26,7 @@ public static class ApplicationLogEvents
 
     /// <summary>The completed audit event of a credential operation could not be written after the identity provider was called.</summary>
     public const int ApiCredentialCompletedEventFailed = 2101;
+
+    /// <summary>An onboarding step failed or could not be persisted; the request stays Pending and resumes on retry.</summary>
+    public const int OnboardingStepFailed = 2102;
 }

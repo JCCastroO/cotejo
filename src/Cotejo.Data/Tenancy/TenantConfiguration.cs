@@ -1,3 +1,4 @@
+using Cotejo.Application.Tenancy;
 using Cotejo.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -14,7 +15,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 {
     public const string TableName = "tenants";
 
-    public const string CnpjIndexName = "ux_tenants_cnpj";
+    public const string CnpjIndexName = ITenantRepository.CnpjUniqueConstraintName;
 
     public void Configure(EntityTypeBuilder<Tenant> builder)
     {
