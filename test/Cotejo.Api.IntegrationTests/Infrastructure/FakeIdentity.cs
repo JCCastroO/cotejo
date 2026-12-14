@@ -52,6 +52,14 @@ public sealed class FakeIdentity
         }
     }
 
+    public bool Remove(Guid tenantId, string clientId)
+    {
+        lock (_gate)
+        {
+            return _byTenant.TryGetValue(tenantId, out var list) && list.RemoveAll(summary => summary.ClientId == clientId) > 0;
+        }
+    }
+
     public static void Install(IServiceCollection services, FakeIdentity identity)
     {
         services.AddSingleton(identity);
@@ -80,6 +88,22 @@ public sealed class FakeIdentity
             return Task.FromResult(identity.ListFailure is { } failure
                 ? Result<IReadOnlyList<CredentialSummary>>.Failure(failure)
                 : Result<IReadOnlyList<CredentialSummary>>.Success(identity.For(tenantId)));
+        }
+
+        public Task<Result<RotatedCredential>> RotateAsync(Guid tenantId, string clientId, CancellationToken cancellationToken)
+        {
+            Record(tenantId);
+            return Task.FromResult(identity.For(tenantId).Any(summary => summary.ClientId == clientId)
+                ? Result<RotatedCredential>.Success(new RotatedCredential(clientId, new ClientSecret(Secret), DateTimeOffset.UtcNow))
+                : Result<RotatedCredential>.Failure(Error.NotFound("api_credentials.not_found", "The credential was not found.")));
+        }
+
+        public Task<Result> RevokeAsync(Guid tenantId, string clientId, CancellationToken cancellationToken)
+        {
+            Record(tenantId);
+            return Task.FromResult(identity.Remove(tenantId, clientId)
+                ? Result.Success()
+                : Result.Failure(Error.NotFound("api_credentials.not_found", "The credential was not found.")));
         }
 
         private void Record(Guid tenantId)
