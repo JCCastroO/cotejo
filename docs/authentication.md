@@ -80,7 +80,7 @@ Clients of the realm (`cotejo-api` never obtains tokens):
 |---|---|---|---|
 | `cotejo-web` | Public; authorization code + PKCE (S256); redirect `http://localhost:3000/*` | The future front end. Not used by this doc: the UI login flow is out of scope | `user` |
 | `cotejo-dev` | Public; authorization code + PKCE and **direct access grants** (password grant) | Scripts and tests: get a person's token with a user name and password. Development realm only (ADR-0011 section 6) | `user` |
-| `cotejo-int-<random>` | Confidential; client credentials | Machine clients of a tenant, created at run time through `POST /api/v1/api-credentials` (section 4). There is **no seed machine client yet**: ADR-0011 Amendment 1 names `cotejo-int-devseed-a`, but it is not in the realm file (issue #127 is open) | `service` |
+| `cotejo-int-<random>` | Confidential; client credentials | Machine clients of a tenant, created at run time through `POST /api/v1/api-credentials` (section 3). There is **no seed machine client yet**: ADR-0011 Amendment 1 names `cotejo-int-devseed-a`, but it is not in the realm file (issue #127 is open) | `service` |
 | `cotejo-backoffice-dev` | Confidential; client credentials; secret `DEV-ONLY-backoffice-dev-secret` | Back-office / platform calls under `/api/v1/platform` (ADR-0014). No `tenant_id` | `platform` |
 | `cotejo-provisioner`, `cotejo-onboarding` | Confidential; client credentials | Used by the Api against the Keycloak Admin API only; their tokens are not for the Api | not applicable |
 
@@ -155,7 +155,7 @@ on machine tokens until then.
 ### Issuer must match
 
 The Api accepts only tokens whose `iss` is exactly its configured authority (`Authentication__Authority`, set by the
-AppHost to `<keycloak https endpoint>/realms/cotejo`). Keycloak (started with `start-dev`, no `KC_HOSTNAME`) builds `iss`
+AppHost to `<keycloak endpoint>/realms/cotejo`; the AppHost names that endpoint `http`, but Keycloak serves it over HTTPS). Keycloak (started with `start-dev`, no `KC_HOSTNAME`) builds `iss`
 from the host and port of the request that got the token. The Docker port mapping of the Keycloak container is a
 different port from the dashboard endpoint, so a token requested there gets another issuer and the Api answers
 `401 auth.unauthenticated` (observed). Always request tokens from the URL the dashboard shows for `keycloak`.
@@ -223,7 +223,7 @@ What happens to a request, in order (`src/Cotejo.Api/Authentication`):
 
 ## 6. Never log tokens or claims
 
-Treat an access token as a password for its lifetime. The rules are in ADR-0010 section 10 (and the review checklist at
+Treat an access token as a password for its lifetime. The logging rules are in ADR-0010 section 10 (and the review checklist at
 the end of that ADR):
 
 - Never log, trace, tag or put in a scope: tokens, `Authorization` and cookie headers, secrets, connection strings,
@@ -232,7 +232,7 @@ the end of that ADR):
   never go into a log, a span or metric tag, a log scope or a ProblemDetails. If a log parameter must carry one, mark it
   with `[Financial]` / `[Personal]` (`Cotejo.Application.Abstractions.Telemetry`), which the Api erases in every
   environment, and never rely on that for traces or metrics.
-- Never turn on `Microsoft.IdentityModel` PII (`IdentityModelEventSource.ShowPII`, `LogCompleteSecurityArtifact`) in any
+- Project rule (not in ADR-0010): never turn on `Microsoft.IdentityModel` PII (`IdentityModelEventSource.ShowPII`, `LogCompleteSecurityArtifact`) in any
   environment, Development included. The Api sets `IncludeErrorDetails = false`.
 - Log with `[LoggerMessage]` only; `CA1848`, `CA2254` and `CA1727` are build errors in `src/`
   ([observability](observability.md) section 4).
