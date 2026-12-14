@@ -169,6 +169,41 @@ public static class TypeDependencyRules
             .Check(ArchitectureOf(subject));
     }
 
+    /// <summary>
+    /// Fails when a type of <paramref name="subject"/> in <paramref name="inNamespace"/> (or below it) calls a member for
+    /// which <paramref name="forbidden"/> returns <see langword="true"/> (given the declaring type's full name and the
+    /// member name, e.g. <c>Remove(...)</c>).
+    /// </summary>
+    public static void ShouldNotCallMembers(
+        System.Reflection.Assembly subject,
+        Func<string, string, bool> forbidden,
+        string description,
+        string inNamespace)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(forbidden);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        ArgumentException.ThrowIfNullOrWhiteSpace(inNamespace);
+
+        SubjectTypes(subject, inNamespace).Should()
+            .FollowCustomCondition(
+                type =>
+                {
+                    var offending = type.Dependencies
+                        .OfType<MethodCallDependency>()
+                        .Select(dependency => dependency.TargetMember)
+                        .Where(member => forbidden(member.DeclaringType.FullName, member.Name))
+                        .Select(member => member.FullName)
+                        .Distinct()
+                        .Order(StringComparer.Ordinal)
+                        .ToList();
+                    return new ConditionResult(type, offending.Count == 0, $"calls {string.Join(", ", offending)}");
+                },
+                $"{description} (assembly {subject.GetName().Name})")
+            .WithoutRequiringPositiveResults()
+            .Check(ArchitectureOf(subject));
+    }
+
     private static ConditionResult CheckTypes(IType type, Func<IType, IType, string?> violation)
     {
         var offending = type.Dependencies
