@@ -29,7 +29,7 @@ CREATED=$("${CURL[@]}" -X POST "$API/api/v1/api-credentials" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"label":"e2e example"}')
 CLIENT_ID=$(printf '%s' "$CREATED" | json_string clientId)
 CLIENT_SECRET=$(printf '%s' "$CREATED" | json_string clientSecret)
-[ -n "$CLIENT_ID" ] && [ -n "$CLIENT_SECRET" ] || { echo "Create failed (limit reached? see section 7)" >&2; exit 1; }
+[ -n "$CLIENT_ID" ] && [ -n "$CLIENT_SECRET" ] || { echo "Create failed (limit reached? see section 6)" >&2; exit 1; }
 echo "Created $CLIENT_ID (secret kept in a variable, not printed)"
 
 # 3. Client-credentials request with the new credential.
@@ -43,7 +43,7 @@ machine_token_status "$CLIENT_SECRET"
 status "client credentials with the new secret" "$MACHINE_STATUS"
 MACHINE_TOKEN=$(printf '%s' "$MACHINE_BODY" | json_string access_token)
 
-# 4. Call an endpoint with the machine token. Today no endpoint accepts a service token (section 5 of the guide).
+# 4. Call an endpoint with the machine token. Today no endpoint accepts a service token (section 2, step 4 of the guide).
 status "GET /api/v1/api-credentials with the machine token" \
   "$("${CURL[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $MACHINE_TOKEN" "$API/api/v1/api-credentials")"
 
