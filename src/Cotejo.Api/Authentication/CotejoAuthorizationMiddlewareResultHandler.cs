@@ -12,7 +12,9 @@ namespace Cotejo.Api.Authentication;
 /// <c>auth.tenant_invalid</c>, <c>auth.principal_invalid</c>, else <c>auth.forbidden</c>); a successful outcome of a
 /// policy with a <see cref="TenantPrincipalRequirement"/> fills <see cref="ITenantContextSetter"/> and
 /// <see cref="ICurrentActorSetter"/> from the validated claims; one with a <see cref="PlatformPrincipalRequirement"/>
-/// fills the actor only, and the tenant context stays unset so reading it throws. Everything else (401) takes the
+/// fills the actor only, and the tenant context stays unset so reading it throws. A tenant principal first goes through
+/// <see cref="ITenantResolver"/> (issue #136): an unknown, pending or suspended tenant is 403 <c>auth.tenant_inactive</c>,
+/// an unreadable registry is 503, and no handler runs. Everything else (401) takes the
 /// default path.
 /// </summary>
 internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizationMiddlewareResultHandler
@@ -26,7 +28,7 @@ internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizatio
 
     private readonly Microsoft.AspNetCore.Authorization.Policy.AuthorizationMiddlewareResultHandler _default = new();
 
-    public Task HandleAsync(
+    public async Task HandleAsync(
         RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult authorizeResult)
     {
         ArgumentNullException.ThrowIfNull(next);
@@ -36,7 +38,8 @@ internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizatio
 
         if (authorizeResult.Forbidden)
         {
-            return AuthProblemWriter.WriteForbiddenAsync(context, ForbiddenCode(authorizeResult));
+            await AuthProblemWriter.WriteForbiddenAsync(context, ForbiddenCode(authorizeResult));
+            return;
         }
 
         if (authorizeResult.Succeeded)
@@ -45,14 +48,17 @@ internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizatio
             var platformPrincipal = policy.Requirements.OfType<PlatformPrincipalRequirement>().Any();
             if (tenantPrincipal || platformPrincipal)
             {
-                Fill(context, platformPrincipal);
+                if (!await FillAsync(context, platformPrincipal))
+                {
+                    return;
+                }
             }
         }
 
-        return _default.HandleAsync(next, context, policy, authorizeResult);
+        await _default.HandleAsync(next, context, policy, authorizeResult);
     }
 
-    private static void Fill(HttpContext context, bool platform)
+    private static async Task<bool> FillAsync(HttpContext context, bool platform)
     {
         // The requirement already proved the claims valid; evaluate them again to get the values.
         var evaluation = PrincipalClaims.Evaluate(context.User);
@@ -63,10 +69,22 @@ internal sealed class CotejoAuthorizationMiddlewareResultHandler : IAuthorizatio
 
         var services = context.RequestServices;
         services.GetRequiredService<ICurrentActorSetter>().Set(evaluation.Kind!.Value, evaluation.Subject, evaluation.ClientId);
-        if (!platform)
+        if (platform)
         {
-            services.GetRequiredService<ITenantContextSetter>().Set(evaluation.TenantId);
+            return true;
         }
+
+        // The one tenant-resolution seam (ADR-0012 section 1): the token's tenant must be an active Tenant (#136).
+        var resolved = await services.GetRequiredService<ITenantResolver>()
+            .ResolveAsync(evaluation.TenantId, evaluation.Kind.Value, context.RequestAborted);
+        if (resolved.IsFailure)
+        {
+            await AuthProblemWriter.WriteTenantResolutionFailureAsync(context, resolved.Error);
+            return false;
+        }
+
+        services.GetRequiredService<ITenantContextSetter>().Set(resolved.Value);
+        return true;
     }
 
     private static string ForbiddenCode(PolicyAuthorizationResult result)

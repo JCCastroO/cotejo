@@ -132,6 +132,10 @@ enough). The later active-`Tenant` check (issue #136) is a new implementation of
 lookup, rejecting `Pending` and `Suspended` tenants and skipping platform tokens. Handlers, repositories and the
 EF guard do not change when it lands.
 
+*Update (issue #136):* the active-tenant check has landed as `ActiveTenantResolver`, which replaces the allow-any
+implementation. Cache TTLs (30 s positive, 5 s negative, time-based per-instance invalidation) and the 503
+fail-closed rule are in ADR-0014 section 11.
+
 The seam covers requests only. **The dispatcher does not call it**: an integration event is a fact already
 committed, and its consumers must still process it if the tenant has since been suspended.
 

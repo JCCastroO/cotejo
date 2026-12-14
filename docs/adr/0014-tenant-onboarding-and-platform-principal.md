@@ -354,6 +354,32 @@ invite. Without #146, there is no way to stop a tenant.
 
 Personal staff logins with MFA (§1) and "abandon onboarding" (§5) are follow-ups and do not block go-live.
 
+### 11. The active-tenant check and its cache (issue #136)
+
+Implemented as the `ITenantResolver` of ADR-0012 (`ActiveTenantResolver`, `Cotejo.Application.Tenancy.Resolution`),
+called once per request by the Api edge step, so handlers, repositories and the EF guard did not change.
+
+- **Rule.** A `user` or `service` token's `tenant_id` must belong to an `Active` `Tenant`. `Pending`, `Suspended` and
+  unknown tenants get 403 `auth.tenant_inactive`, for both principal kinds; the body never carries the tenant id.
+  `platform` tokens skip the check and never read the registry. A `Pending` tenant's admin who completed the invite is
+  therefore rejected until the tenant is activated.
+- **Cache.** Per instance, in memory (no Redis, no new package):
+  - **positive TTL 30 s** for an `Active` answer;
+  - **negative TTL 5 s** for an unknown, `Pending` or `Suspended` answer, so a flood of random ids does not turn into
+    one query each, and an activation is noticed within seconds;
+  - **invalidation is time-based only, per instance.** There is no cross-instance signal: a suspension takes effect
+    on every instance within the positive TTL (at most 30 s after the status change). Platform suspend and reactivate
+    (#146) need no cache call. Moving to event-based invalidation is a later option if 30 s proves too long.
+  - the key is the tenant id; it is never logged, tagged or written in a cache-key log. Expired entries are swept when
+    the cache holds 1024 entries or more.
+- **Registry unavailable.** If the lookup throws (database down, timeout), the request fails closed with 503
+  `auth.tenant_registry_unavailable` (`ErrorKind.Unavailable`); the failure is not cached and is logged without the
+  id and without the exception message. A tenant already in the positive cache keeps working until its TTL ends.
+- **Dev seed.** The #139 Development seeder inserts tenants A and B as `Active` (§9), so the seeded realm users and
+  clients keep working; `DevelopmentSeedingTests` verifies it.
+- **Not covered.** The integration-event dispatcher does not call the resolver (ADR-0012): committed events are
+  still processed for a suspended tenant.
+
 ## Alternatives considered
 
 - **Platform tokens with a fake or "system" `tenant_id`.** One claim shape for everything, but every check

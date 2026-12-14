@@ -1,4 +1,6 @@
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.MultiTenancy;
+using Cotejo.Application.Tenancy.Resolution;
 using Cotejo.Application.Modules;
 using Cotejo.Application.Tenancy.IntegrationEvents;
 using Cotejo.Application.Tenancy.ApiCredentials;
@@ -28,6 +30,10 @@ public static class TenancyModule
         services.TryAddSingleton(ApiCredentialLimit.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ApiCredentialAudit>();
+
+        // Issue #136, ADR-0014 sections 10 and 11: the active-tenant check behind the ADR-0012 resolution seam.
+        services.TryAddSingleton<TenantStatusCache>();
+        services.TryAddScoped<ITenantResolver, ActiveTenantResolver>();
 
         // ADR-0013 section 7: intent and outcome of every credential operation, through the outbox.
         services.AddIntegrationEvent<ApiCredentialOperationRequested>("tenancy.api-credential-operation-requested.v1");
