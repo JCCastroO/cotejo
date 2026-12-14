@@ -45,6 +45,11 @@ public class TenantRegistryRulesTests
         typeof(ITenantOwned).IsAssignableFrom(typeof(Tenant)).Should().BeFalse();
 
     [Fact]
+    public void OnboardingRequest_is_not_ITenantOwned() =>
+        typeof(ITenantOwned).IsAssignableFrom(typeof(OnboardingRequest)).Should().BeFalse(
+            "the onboarding request is platform-level, like Tenant (ADR-0014 section 3); its TenantId is the tenant being created");
+
+    [Fact]
     public void Tenant_has_no_TenantId_member() =>
         typeof(Tenant).GetProperty("TenantId").Should().BeNull();
 
