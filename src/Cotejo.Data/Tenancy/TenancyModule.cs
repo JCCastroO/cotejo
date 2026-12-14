@@ -1,5 +1,8 @@
 using Cotejo.Application.Modules;
+using Cotejo.Application.Tenancy;
+using Cotejo.Data.Seeding;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cotejo.Data.Tenancy;
 
@@ -9,12 +12,17 @@ namespace Cotejo.Data.Tenancy;
 /// </summary>
 public static class TenancyModule
 {
-    /// <summary>Registers the Tenancy module's Data services: today only its catalogue entry.</summary>
+    /// <summary>
+    /// Registers the Tenancy module's Data services: its catalogue entry, the tenant repository and the Development
+    /// tenant seeder (which runs only when <c>AddData()</c>'s startup seeding is on).
+    /// </summary>
     public static IServiceCollection AddTenancyData(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton(new ModuleDescriptor("Tenancy", ModuleLayer.Data));
+        services.TryAddScoped<ITenantRepository, TenantRepository>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevelopmentSeeder, TenancyDevelopmentSeeder>());
 
         return services;
     }
