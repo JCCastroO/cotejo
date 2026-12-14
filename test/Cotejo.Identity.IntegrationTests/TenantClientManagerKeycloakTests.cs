@@ -112,6 +112,70 @@ public sealed class TenantClientManagerKeycloakTests(KeycloakFixture keycloak) :
     }
 
     [Fact]
+    public async Task Rotate_makes_the_old_secret_invalid_client_and_the_new_one_work()
+    {
+        var tenant = Guid.NewGuid();
+        var clientId = CredentialClientId.Generate();
+        var created = await _keycloak.Manager.CreateAsync(tenant, clientId, "ERP", CancellationToken.None);
+        var oldSecret = created.Value.Secret.Reveal();
+        (await _keycloak.TokenStatusAsync(clientId, oldSecret)).Should().Be((HttpStatusCode.OK, null));
+
+        var rotated = await _keycloak.Manager.RotateAsync(tenant, clientId, CancellationToken.None);
+
+        rotated.IsSuccess.Should().BeTrue(rotated.IsFailure ? rotated.Error.Message : string.Empty);
+        var newSecret = rotated.Value.Secret.Reveal();
+        newSecret.Should().NotBe(oldSecret);
+        // Keycloak 26.8 answers a wrong client secret with 401 and the OAuth code unauthorized_client (RFC 6749 allows invalid_client too).
+        var refused = await _keycloak.TokenStatusAsync(clientId, oldSecret);
+        refused.Status.Should().Be(HttpStatusCode.Unauthorized);
+        refused.Error.Should().BeOneOf("invalid_client", "unauthorized_client");
+        (await _keycloak.TokenStatusAsync(clientId, newSecret)).Should().Be((HttpStatusCode.OK, null));
+    }
+
+    [Fact]
+    public async Task Revoke_deletes_the_client()
+    {
+        var tenant = Guid.NewGuid();
+        var clientId = CredentialClientId.Generate();
+        var created = await _keycloak.Manager.CreateAsync(tenant, clientId, "ERP", CancellationToken.None);
+
+        var revoked = await _keycloak.Manager.RevokeAsync(tenant, clientId, CancellationToken.None);
+
+        revoked.IsSuccess.Should().BeTrue(revoked.IsFailure ? revoked.Error.Message : string.Empty);
+        (await _keycloak.FindClientAsync(clientId)).Should().BeNull();
+        (await _keycloak.TokenStatusAsync(clientId, created.Value.Secret.Reveal())).Status.Should().Be(HttpStatusCode.Unauthorized);
+        (await _keycloak.Manager.ListAsync(tenant, CancellationToken.None)).Value.Should().BeEmpty();
+        (await _keycloak.Manager.RevokeAsync(tenant, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.NotFound);
+    }
+
+    [Theory]
+    [InlineData("cotejo-api")]
+    [InlineData("cotejo-provisioner")]
+    [InlineData("cotejo-web")]
+    [InlineData("cotejo-dev")]
+    public async Task A_tenant_gets_NotFound_for_another_tenants_client_and_for_platform_clients(string platformClient)
+    {
+        var owner = Guid.NewGuid();
+        var intruder = Guid.NewGuid();
+        var clientId = CredentialClientId.Generate();
+        var created = await _keycloak.Manager.CreateAsync(owner, clientId, "ERP", CancellationToken.None);
+
+        var rotateOther = await _keycloak.Manager.RotateAsync(intruder, clientId, CancellationToken.None);
+        var revokeOther = await _keycloak.Manager.RevokeAsync(intruder, clientId, CancellationToken.None);
+        var rotatePlatform = await _keycloak.Manager.RotateAsync(intruder, platformClient, CancellationToken.None);
+        var revokePlatform = await _keycloak.Manager.RevokeAsync(intruder, platformClient, CancellationToken.None);
+
+        rotateOther.Error.Kind.Should().Be(ErrorKind.NotFound);
+        revokeOther.Error.Kind.Should().Be(ErrorKind.NotFound);
+        rotatePlatform.Error.Kind.Should().Be(ErrorKind.NotFound);
+        revokePlatform.Error.Kind.Should().Be(ErrorKind.NotFound);
+
+        // Nothing changed: the owner's client still exists with its original secret, and the platform client survives.
+        (await _keycloak.TokenStatusAsync(clientId, created.Value.Secret.Reveal())).Should().Be((HttpStatusCode.OK, null));
+        (await _keycloak.FindClientAsync(platformClient)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task The_provisioner_token_gets_403_on_users_and_on_realm_update()
     {
         var token = await _keycloak.ProvisionerTokenAsync();

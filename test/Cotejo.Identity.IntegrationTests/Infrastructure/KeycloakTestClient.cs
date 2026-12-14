@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -48,6 +49,26 @@ internal sealed class KeycloakTestClient : IDisposable
             }));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>())!["access_token"]!.GetValue<string>();
+    }
+
+    /// <summary>A client_credentials request that may fail: the status and the OAuth <c>error</c> code, if any.</summary>
+    public async Task<(HttpStatusCode Status, string? Error)> TokenStatusAsync(string clientId, string secret)
+    {
+        using var response = await _http.PostAsync(
+            "realms/cotejo/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = clientId,
+                ["client_secret"] = secret,
+            }));
+        if (response.IsSuccessStatusCode)
+        {
+            return (response.StatusCode, null);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        return (response.StatusCode, body?["error"]?.GetValue<string>());
     }
 
     public async Task<HttpResponseMessage> AdminAsync(HttpMethod method, string path, string token, JsonNode? body = null)

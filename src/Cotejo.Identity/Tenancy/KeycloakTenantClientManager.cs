@@ -148,6 +148,95 @@ internal sealed partial class KeycloakTenantClientManager(
         }
     }
 
+    public async Task<Result<RotatedCredential>> RotateAsync(Guid tenantId, string clientId, CancellationToken cancellationToken)
+    {
+        var owned = await ResolveOwnedAsync(tenantId, clientId, cancellationToken).ConfigureAwait(false);
+        if (owned.IsFailure)
+        {
+            return owned.Error;
+        }
+
+        var path = $"{ClientsPath}/{Uri.EscapeDataString(owned.Value)}/client-secret";
+        var rotatedAt = timeProvider.GetUtcNow();
+        using var response = await TrySendAsync(
+            "rotate", () => new HttpRequestMessage(HttpMethod.Post, path), cancellationToken).ConfigureAwait(false);
+
+        if (response.Failure is not null || response.Response!.StatusCode != HttpStatusCode.OK)
+        {
+            return response.Failure ?? ErrorFor("rotate", response.Response!.StatusCode);
+        }
+
+        var secret = await ReadJsonAsync(
+            response.Response, KeycloakJsonContext.Default.KeycloakSecretRepresentation, "rotate", cancellationToken)
+            .ConfigureAwait(false);
+
+        return string.IsNullOrEmpty(secret?.Value)
+            ? Error.Unexpected(UnexpectedCode, "The identity provider returned an unusable response.")
+            : new RotatedCredential(clientId, new ClientSecret(secret.Value), rotatedAt);
+    }
+
+    public async Task<Result> RevokeAsync(Guid tenantId, string clientId, CancellationToken cancellationToken)
+    {
+        var owned = await ResolveOwnedAsync(tenantId, clientId, cancellationToken).ConfigureAwait(false);
+        if (owned.IsFailure)
+        {
+            return owned.Error;
+        }
+
+        var path = $"{ClientsPath}/{Uri.EscapeDataString(owned.Value)}";
+        using var response = await TrySendAsync(
+            "revoke", () => new HttpRequestMessage(HttpMethod.Delete, path), cancellationToken).ConfigureAwait(false);
+
+        if (response.Failure is not null)
+        {
+            return response.Failure;
+        }
+
+        return response.Response!.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.OK
+            ? Result.Success()
+            : ErrorFor("revoke", response.Response.StatusCode);
+    }
+
+    /// <summary>
+    /// Resolves the Keycloak internal id of a client the tenant owns (ADR-0011 A7). Anything else, whether it
+    /// does not exist, belongs to another tenant or is a platform client, answers NotFound without telling which.
+    /// Run before every mutating call.
+    /// </summary>
+    private async Task<Result<string>> ResolveOwnedAsync(Guid tenantId, string clientId, CancellationToken cancellationToken)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            return Error.Validation(InvalidRequestCode, "The credential request is not valid.");
+        }
+
+        var notFound = Error.NotFound(NotFoundCode, "The credential was not found.");
+        if (!CredentialClientId.IsValid(clientId))
+        {
+            return notFound;
+        }
+
+        var path = $"{ClientsPath}?clientId={Uri.EscapeDataString(clientId)}";
+        using var response = await TrySendAsync(
+            "resolve", () => new HttpRequestMessage(HttpMethod.Get, path), cancellationToken).ConfigureAwait(false);
+
+        if (response.Failure is not null || response.Response!.StatusCode != HttpStatusCode.OK)
+        {
+            return response.Failure ?? ErrorFor("resolve", response.Response!.StatusCode);
+        }
+
+        var clients = await ReadJsonAsync(
+            response.Response, KeycloakJsonContext.Default.ListKeycloakClientRepresentation, "resolve", cancellationToken)
+            .ConfigureAwait(false);
+        if (clients is null)
+        {
+            return Error.Unexpected(UnexpectedCode, "The identity provider returned an unusable response.");
+        }
+
+        var id = clients.FirstOrDefault(client =>
+            string.Equals(client.ClientId, clientId, StringComparison.Ordinal) && IsOwnedBy(client, tenantId))?.Id;
+        return string.IsNullOrEmpty(id) ? notFound : id;
+    }
+
     /// <summary>
     /// The ownership rule of ADR-0011 A7: the <c>cotejo-int-</c> prefix, <c>cotejo.managed = true</c>, and a
     /// hardcoded <c>tenant_id</c> mapper value equal to the caller's tenant (every such mapper must match).

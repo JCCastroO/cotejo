@@ -138,6 +138,12 @@ public sealed class CreateApiCredentialHandlerTests
                     new IssuedCredential(clientId, new ClientSecret(PlantedSecret), DateTimeOffset.UtcNow)));
         }
 
+        public Task<Result<RotatedCredential>> RotateAsync(Guid tenantId, string clientId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<Result> RevokeAsync(Guid tenantId, string clientId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Result<IReadOnlyList<CredentialSummary>>> ListAsync(Guid tenantId, CancellationToken cancellationToken)
         {
             Journal.Add("list");

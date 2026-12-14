@@ -337,6 +337,211 @@ public class TenantClientManagerTests
         (await Manager(down).ListAsync(TenantA, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Unavailable);
     }
 
+    private static bool IsAdminMutation(HttpRequestMessage request) =>
+        request.Method != HttpMethod.Get && request.RequestUri!.AbsolutePath.StartsWith("/admin/", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Rotate_resolves_ownership_then_posts_once_to_the_client_secret_and_returns_the_new_secret()
+    {
+        var clientId = NewClientId();
+        using var harness = new IdentityHarness(request => request.Method == HttpMethod.Post
+            ? Json(HttpStatusCode.OK, SecretBody())
+            : Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]"));
+
+        var result = await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.ClientId.Should().Be(clientId);
+        result.Value.Secret.Reveal().Should().Be(Secret);
+        result.Value.RotatedAt.Should().Be(harness.Time.GetUtcNow());
+        result.Value.ToString().Should().NotContain(Secret);
+        harness.Handler.Calls.Where(call => call.Path.StartsWith("/admin/", StringComparison.Ordinal))
+            .Select(call => (call.Method, call.Path)).Should().Equal(
+                (HttpMethod.Get, "/admin/realms/cotejo/clients"),
+                (HttpMethod.Post, $"/admin/realms/cotejo/clients/{InternalId}/client-secret"));
+    }
+
+    [Fact]
+    public async Task Revoke_resolves_ownership_then_deletes_the_client_by_its_internal_id()
+    {
+        var clientId = NewClientId();
+        using var harness = new IdentityHarness(request => request.Method == HttpMethod.Delete
+            ? new HttpResponseMessage(HttpStatusCode.NoContent)
+            : Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]"));
+
+        var result = await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        harness.Handler.Calls.Where(call => call.Path.StartsWith("/admin/", StringComparison.Ordinal))
+            .Select(call => (call.Method, call.Path)).Should().Equal(
+                (HttpMethod.Get, "/admin/realms/cotejo/clients"),
+                (HttpMethod.Delete, $"/admin/realms/cotejo/clients/{InternalId}"));
+    }
+
+    public static TheoryData<string> PlatformClientIds => new("cotejo-api", "cotejo-provisioner", "cotejo-web", "cotejo-dev");
+
+    [Theory]
+    [MemberData(nameof(PlatformClientIds))]
+    public async Task Rotate_and_revoke_of_a_platform_client_are_NotFound_before_any_Keycloak_call(string platformClient)
+    {
+        using var harness = new IdentityHarness();
+
+        var rotate = await Manager(harness).RotateAsync(TenantA, platformClient, CancellationToken.None);
+        var revoke = await Manager(harness).RevokeAsync(TenantA, platformClient, CancellationToken.None);
+
+        rotate.Error.Kind.Should().Be(ErrorKind.NotFound);
+        revoke.Error.Kind.Should().Be(ErrorKind.NotFound);
+        harness.Handler.Calls.Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(PlatformClientIds))]
+    public async Task A_platform_client_that_Keycloak_returns_is_still_NotFound_and_never_mutated(string platformClient)
+    {
+        // Even a well-formed prefix is not enough: a client without the ownership markers is not the tenant's.
+        using var harness = new IdentityHarness(request =>
+            Json(HttpStatusCode.OK, $"[{ClientJson(platformClient, "platform", "true", MapperJson(TenantA))}]"));
+
+        var rotate = await Manager(harness).RotateAsync(TenantA, platformClient, CancellationToken.None);
+        var revoke = await Manager(harness).RevokeAsync(TenantA, platformClient, CancellationToken.None);
+
+        rotate.Error.Kind.Should().Be(ErrorKind.NotFound);
+        revoke.Error.Kind.Should().Be(ErrorKind.NotFound);
+        harness.Handler.AdminCalls(HttpMethod.Post).Should().Be(0);
+        harness.Handler.AdminCalls(HttpMethod.Delete).Should().Be(0);
+    }
+
+    public static TheoryData<string> NotOwnedShapes => new("other-tenant", "unmanaged", "no-mapper", "two-tenants", "absent");
+
+    [Theory]
+    [MemberData(nameof(NotOwnedShapes))]
+    public async Task Rotate_and_revoke_of_a_client_the_tenant_does_not_own_are_NotFound_with_no_mutating_call(string shape)
+    {
+        var clientId = NewClientId();
+        var json = shape switch
+        {
+            "other-tenant" => OwnedClientJson(clientId, TenantB),
+            "unmanaged" => OwnedClientJson(clientId, TenantA, managed: "false"),
+            "no-mapper" => ClientJson(clientId, "x", "true"),
+            "two-tenants" => ClientJson(clientId, "x", "true", MapperJson(TenantA), MapperJson(TenantB)),
+            _ => string.Empty,
+        };
+        using var harness = new IdentityHarness(request =>
+            IsAdminMutation(request) ? throw new InvalidOperationException("mutated") : Json(HttpStatusCode.OK, $"[{json}]"));
+
+        var rotate = await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None);
+        var revoke = await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None);
+
+        rotate.Error.Kind.Should().Be(ErrorKind.NotFound);
+        revoke.Error.Kind.Should().Be(ErrorKind.NotFound);
+        rotate.Error.Message.Should().Be(revoke.Error.Message, "the answer must not reveal why the client is not owned");
+        harness.Handler.AdminCalls(HttpMethod.Post).Should().Be(0);
+        harness.Handler.AdminCalls(HttpMethod.Delete).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Rotate_and_revoke_reject_an_empty_tenant_without_calling_Keycloak()
+    {
+        using var harness = new IdentityHarness();
+
+        (await Manager(harness).RotateAsync(Guid.Empty, NewClientId(), CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Validation);
+        (await Manager(harness).RevokeAsync(Guid.Empty, NewClientId(), CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Validation);
+        harness.Handler.Calls.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(503, ErrorKind.Unavailable)]
+    [InlineData(403, ErrorKind.Unexpected)]
+    public async Task Rotate_and_revoke_failures_at_the_mutating_call_are_results(int status, ErrorKind kind)
+    {
+        var clientId = NewClientId();
+        using var harness = new IdentityHarness(request => IsAdminMutation(request)
+            ? Json((HttpStatusCode)status, """{"errorMessage":"keycloak-internal-detail"}""")
+            : Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]"));
+
+        var rotate = await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None);
+        var revoke = await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None);
+
+        rotate.Error.Kind.Should().Be(kind);
+        revoke.Error.Kind.Should().Be(kind);
+        rotate.Error.Message.Should().NotContain("keycloak-internal-detail");
+        revoke.Error.Message.Should().NotContain("keycloak-internal-detail");
+    }
+
+    [Fact]
+    public async Task Rotate_and_revoke_of_a_client_that_vanished_after_the_ownership_check_are_NotFound()
+    {
+        var clientId = NewClientId();
+        using var harness = new IdentityHarness(request => IsAdminMutation(request)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]"));
+
+        (await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.NotFound);
+        (await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.NotFound);
+    }
+
+    [Fact]
+    public async Task Rotate_failures_during_resolution_and_with_an_unusable_secret_are_results()
+    {
+        var clientId = NewClientId();
+        using var down = new IdentityHarness(_ => throw new HttpRequestException("down"));
+        using var broken = new IdentityHarness(request => request.Method == HttpMethod.Post
+            ? Json(HttpStatusCode.OK, "not json")
+            : Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]"));
+        using var garbled = new IdentityHarness(_ => Json(HttpStatusCode.OK, "{not a list"));
+
+        (await Manager(down).RotateAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Unavailable);
+        (await Manager(down).RevokeAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Unavailable);
+        (await Manager(broken).RotateAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Unexpected);
+        (await Manager(garbled).RevokeAsync(TenantA, clientId, CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.Unexpected);
+    }
+
+    [Fact]
+    public async Task Rotate_and_revoke_never_log_or_return_a_secret_or_a_Keycloak_body()
+    {
+        // The planted secret appears in every response body (resolve, rotate, delete) and in a refused token.
+        var clientId = NewClientId();
+        var echo = $"echo {Secret} {IdentityHarness.Secret} {IdentityHarness.Token}";
+        var mutations = new Queue<HttpResponseMessage>(
+        [
+            Json(HttpStatusCode.OK, SecretBody()),
+            Json(HttpStatusCode.InternalServerError, echo),
+            Json(HttpStatusCode.BadRequest, echo),
+            Json(HttpStatusCode.Forbidden, echo),
+        ]);
+        using var harness = new IdentityHarness(request => request.Method == HttpMethod.Get
+            ? Json(HttpStatusCode.OK, $"[{OwnedClientJson(clientId, TenantA)}]")
+            : mutations.Dequeue());
+
+        var results = new List<Result>
+        {
+            await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None),
+            await Manager(harness).RotateAsync(TenantA, clientId, CancellationToken.None),
+            await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None),
+            await Manager(harness).RevokeAsync(TenantA, clientId, CancellationToken.None),
+        };
+
+        var errorText = string.Join('\n', results.Where(result => result.IsFailure).Select(result => $"{result.Error.Code} {result.Error.Message}"));
+        errorText.Should().NotContain(Secret).And.NotContain(IdentityHarness.Secret).And.NotContain(IdentityHarness.Token).And.NotContain("echo");
+
+        var records = harness.Logs.GetSnapshot();
+        records.Should().NotBeEmpty();
+        records.Select(record => string.Join(
+            '\n',
+            record.Message,
+            record.Exception?.ToString(),
+            string.Join(';', record.StructuredState?.Select(pair => $"{pair.Key}={pair.Value}") ?? []),
+            string.Join(';', record.Scopes.Select(scope => scope?.ToString()))))
+            .Should().NotContain(text => text.Contains(Secret, StringComparison.Ordinal)
+                || text.Contains(IdentityHarness.Secret, StringComparison.Ordinal)
+                || text.Contains(IdentityHarness.Token, StringComparison.Ordinal)
+                || text.Contains("PLANTED", StringComparison.Ordinal));
+
+        // The first rotate succeeded; its Result carries the secret only inside the masked value object.
+        results[0].IsSuccess.Should().BeTrue();
+        ((Result<RotatedCredential>)results[0]).Value.ToString().Should().NotContain(Secret);
+    }
+
     [Fact]
     public void The_port_exposes_no_Keycloak_or_HTTP_type()
     {
