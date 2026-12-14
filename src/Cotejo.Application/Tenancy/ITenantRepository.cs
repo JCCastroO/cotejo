@@ -8,7 +8,7 @@ namespace Cotejo.Application.Tenancy;
 /// <see cref="GetByIdAsync"/>, with the id from <c>ITenantContext</c>.
 /// </summary>
 /// <remarks>
-/// <see cref="ListAsync"/> and <see cref="FindByCnpjAsync"/> reach other tenants' rows. They are called only from
+/// <see cref="ListAsync"/>, <see cref="CountAsync"/> and <see cref="FindByCnpjAsync"/> reach other tenants' rows. They are called only from
 /// <c>Cotejo.Application.Tenancy.Platform</c> handlers; an architecture rule enforces it. Adding a method that
 /// lists or searches tenants means adding it to that rule.
 /// </remarks>
@@ -28,6 +28,15 @@ public interface ITenantRepository
 
     /// <summary>Platform only. Lists tenants of every status, oldest first, one page at a time.</summary>
     Task<IReadOnlyList<Tenant>> ListAsync(int skip, int take, CancellationToken cancellationToken);
+
+    /// <summary>Platform only. Counts tenants of every status, for paging.</summary>
+    Task<int> CountAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stages the deletion of a tenant. Only abandoning a <c>Pending</c> onboarding uses it (ADR-0014 section 5);
+    /// deleting an active tenant and its data is out of scope.
+    /// </summary>
+    void Remove(Tenant tenant);
 
     /// <summary>Writes the staged changes and the scope's outbox rows in one transaction.</summary>
     Task SaveChangesAsync(CancellationToken cancellationToken);

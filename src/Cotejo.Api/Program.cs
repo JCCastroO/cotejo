@@ -90,7 +90,7 @@ app.MapDefaultEndpoints();
 app.MapApiCredentialEndpoints();
 
 // ADR-0014 section 1: the one route group of platform endpoints (PlatformAdmin policy); onboarding and the platform tenant endpoints are mapped on it.
-app.MapPlatformGroup().MapOnboardTenant();
+app.MapPlatformGroup().MapOnboardTenant().MapTenantLifecycle();
 
 if (app.Environment.IsDevelopment())
 {

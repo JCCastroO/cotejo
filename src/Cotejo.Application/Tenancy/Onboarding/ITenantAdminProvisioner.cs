@@ -37,11 +37,11 @@ public interface ITenantAdminProvisioner
     /// </summary>
     Task<Result> SendInviteAsync(string userId, Guid onboardingId, CancellationToken cancellationToken);
 
-    /// <summary>Reads the user, for the later abandon-onboarding work. <see cref="ErrorKind.NotFound"/> when absent.</summary>
+    /// <summary>Reads the user (resend invite checks <see cref="TenantAdminUser.EmailVerified"/>). <see cref="ErrorKind.NotFound"/> when absent.</summary>
     Task<Result<TenantAdminUser>> GetAsync(string userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Deletes the user, for the later abandon-onboarding work, only when it was created by
+    /// Deletes the user, when an onboarding is abandoned, only when it was created by
     /// <paramref name="onboardingId"/>. <see cref="ErrorKind.NotFound"/> when absent or not created by it.
     /// </summary>
     Task<Result> DeleteAsync(string userId, Guid onboardingId, CancellationToken cancellationToken);

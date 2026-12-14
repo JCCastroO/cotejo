@@ -442,7 +442,7 @@ public class TenantAdminProvisionerTests
         harness.Handler.Calls.Should().BeEmpty();
     }
 
-    // Get and delete (port members for the later abandon work) -----------------------------------------------------
+    // Get and delete (used by abandon onboarding and resend invite) -----------------------------------------------------
 
     [Fact]
     public async Task Get_reads_the_ids_and_delete_removes_only_a_user_this_onboarding_created()
@@ -464,6 +464,23 @@ public class TenantAdminProvisionerTests
         foreign.Error.Kind.Should().Be(ErrorKind.NotFound);
         own.IsSuccess.Should().BeTrue();
         script.Count(HttpMethod.Delete, UserId).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", false)]
+    public async Task Get_reports_whether_the_admin_verified_the_email(string emailVerified, bool expected)
+    {
+        var script = new Script
+        {
+            Override = (_, _) => Json(HttpStatusCode.OK, UserJson(OnboardingId).Replace("\"email\"", $"\"emailVerified\":{emailVerified},\"email\"", StringComparison.Ordinal)),
+        };
+        using var harness = new IdentityHarness(script.Handle);
+
+        var user = await Provisioner(harness).GetAsync(UserId, CancellationToken.None);
+
+        user.Value.EmailVerified.Should().Be(expected);
     }
 
     // Logging --------------------------------------------------------------------------------------------------

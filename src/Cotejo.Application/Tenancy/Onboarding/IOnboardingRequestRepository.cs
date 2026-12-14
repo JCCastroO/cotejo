@@ -15,6 +15,12 @@ public interface IOnboardingRequestRepository
     Task<OnboardingRequest?> FindAsync(string callerClientId, string idempotencyKey, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Finds the newest request that created the tenant with this id, or <see langword="null"/>. Used by the platform
+    /// lifecycle operations (abandon, resend invite).
+    /// </summary>
+    Task<OnboardingRequest?> FindByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Takes the lease of a Pending request whose lease has expired, with one conditional <c>UPDATE</c>
     /// (<c>status = 'Pending' AND lease_until &lt;= now</c>), so two concurrent resumes never both win. Returns
     /// <see langword="true"/> when this call took it; the lease then runs until <paramref name="now"/> plus

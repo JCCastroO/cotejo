@@ -14,6 +14,15 @@ internal static class PlatformOperationTransformer
 
     public const string IdempotencyKeyHeader = "Idempotency-Key";
 
+    /// <summary>Marks an operation platform-only (<c>x-platform-only</c>) without any onboarding header.</summary>
+    public static Task MarkPlatformOnlyAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+        operation.Extensions[ExtensionName] = new JsonNodeExtension(JsonValue.Create(true));
+        return Task.CompletedTask;
+    }
+
     public static Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
