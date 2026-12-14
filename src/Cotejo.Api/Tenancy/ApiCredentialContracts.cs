@@ -26,6 +26,18 @@ public sealed record CreatedApiCredentialResponse(
     [property: Description("When the credential was created (UTC).")]
     DateTimeOffset CreatedAt);
 
+/// <summary>A rotated credential. Carries the new secret, once.</summary>
+/// <param name="ClientId">The client id, unchanged by the rotation.</param>
+/// <param name="ClientSecret">The new secret.</param>
+/// <param name="RotatedAt">When the secret was rotated (UTC).</param>
+public sealed record RotatedApiCredentialResponse(
+    [property: Description("The client id (cotejo-int-...), unchanged by the rotation.")]
+    string ClientId,
+    [property: Description("The new client secret. It is returned once, by this response only: Cotejo does not store it and no endpoint can read it again. The old secret stopped working at once; there is no overlap window.")]
+    string ClientSecret,
+    [property: Description("When the secret was rotated (UTC).")]
+    DateTimeOffset RotatedAt);
+
 /// <summary>A credential as listed. Never carries a secret.</summary>
 /// <param name="ClientId">The client id.</param>
 /// <param name="Label">The tenant's label. Personal data.</param>

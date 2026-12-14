@@ -53,6 +53,37 @@ internal static class ApiCredentialEndpoints
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapPost("/{clientId}/rotate", RotateAsync)
+            .WithName("RotateApiCredential")
+            .WithSummary("Rotates the secret of an API credential of the caller's tenant.")
+            .WithDescription(
+                "Returns 200 with the new secret. The secret is returned once, by this response only, with "
+                + "'Cache-Control: no-store'; Cotejo never stores it. The old secret stops working at once (no overlap "
+                + "window), but an access token already issued stays valid until it expires. Failures: 400 (any query), "
+                + "403, 404 api_credentials.not_found (unknown, another tenant's or malformed id), 503 "
+                + "identity.unavailable (with Retry-After), 500.")
+            .Produces<RotatedApiCredentialResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        group.MapDelete("/{clientId}", RevokeAsync)
+            .WithName("RevokeApiCredential")
+            .WithSummary("Revokes an API credential of the caller's tenant.")
+            .WithDescription(
+                "Deletes the credential; 204 on success. An unknown, another tenant's or already revoked id gives 404 "
+                + "api_credentials.not_found. An access token issued before the revoke stays valid until it expires: at "
+                + "most about 330 s (5 min token lifetime plus 30 s clock skew). Failures: 400 (any query), 403, 404, "
+                + "503 identity.unavailable (with Retry-After), 500.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
     }
 
@@ -104,6 +135,32 @@ internal static class ApiCredentialEndpoints
                 .Success(result.Value.Select(c => new ApiCredentialResponse(c.ClientId, c.Label, c.CreatedAt)).ToList())
                 .ToHttpResult()
             : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> RotateAsync(
+        string clientId, HttpRequest request, ISender sender, CancellationToken cancellationToken)
+    {
+        if (request.Query.Count > 0)
+        {
+            return QueryNotAllowed();
+        }
+
+        var result = await sender.Send(new RotateApiCredentialCommand(clientId), cancellationToken).ConfigureAwait(false);
+
+        return result.ToSecretOkHttpResult(
+            rotated => new RotatedApiCredentialResponse(rotated.ClientId, rotated.Secret.Reveal(), rotated.RotatedAt));
+    }
+
+    private static async Task<IResult> RevokeAsync(
+        string clientId, HttpRequest request, ISender sender, CancellationToken cancellationToken)
+    {
+        if (request.Query.Count > 0)
+        {
+            return QueryNotAllowed();
+        }
+
+        var result = await sender.Send(new RevokeApiCredentialCommand(clientId), cancellationToken).ConfigureAwait(false);
+        return result.ToHttpResult();
     }
 
     private static IResult QueryNotAllowed() =>
