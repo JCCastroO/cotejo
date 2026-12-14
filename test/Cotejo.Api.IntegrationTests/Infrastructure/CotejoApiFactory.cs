@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.TestHost;
+using Cotejo.Application.Abstractions.MultiTenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
@@ -40,6 +42,15 @@ public sealed class CotejoApiFactory(IReadOnlyDictionary<string, string> connect
     /// </summary>
     public bool MigrateOnStartup { get; init; } = true;
 
+    /// <summary>
+    /// Keeps the real active-tenant check of issue #136. Off by default: an allow-any resolver replaces it, so tests
+    /// that are not about it need no tenant rows.
+    /// </summary>
+    public bool EnforceActiveTenant { get; init; }
+
+    /// <summary>Extra service overrides, applied last.</summary>
+    public Action<IServiceCollection>? ConfigureServices { get; init; }
+
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
@@ -62,12 +73,22 @@ public sealed class CotejoApiFactory(IReadOnlyDictionary<string, string> connect
 
         // Trust the test key instead of fetching Keycloak's metadata; the Api's own validation rules stay.
         builder.ConfigureTestServices(services =>
+        {
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
                     new OpenIdConnectConfiguration { Issuer = TestTokens.Issuer });
                 options.TokenValidationParameters.IssuerSigningKey = TestTokens.SigningKey;
-            }));
+            });
+
+            if (!EnforceActiveTenant)
+            {
+                services.RemoveAll<ITenantResolver>();
+                services.AddScoped<ITenantResolver, AllowAnyTenantResolver>();
+            }
+
+            ConfigureServices?.Invoke(services);
+        });
 
         // UseSetting (not ConfigureAppConfiguration) so the values are visible while Program.cs
         // runs: the Aspire client integrations read their connection string at registration time.

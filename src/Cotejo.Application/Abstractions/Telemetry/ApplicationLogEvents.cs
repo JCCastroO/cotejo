@@ -29,4 +29,7 @@ public static class ApplicationLogEvents
 
     /// <summary>An onboarding step failed or could not be persisted; the request stays Pending and resumes on retry.</summary>
     public const int OnboardingStepFailed = 2102;
+
+    /// <summary>The tenant registry could not be read while checking that a token's tenant is active; the request fails closed (503).</summary>
+    public const int TenantLookupFailed = 2103;
 }

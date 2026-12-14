@@ -15,4 +15,8 @@ internal static class AuthErrorCodes
     public const string TenantInvalid = "auth.tenant_invalid";
 
     public const string PrincipalInvalid = "auth.principal_invalid";
+
+    public const string TenantInactive = "auth.tenant_inactive";
+
+    public const string TenantRegistryUnavailable = "auth.tenant_registry_unavailable";
 }

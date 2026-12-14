@@ -1,4 +1,5 @@
 using Cotejo.Api.Authentication;
+using Cotejo.Domain.Results;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Cotejo.Api.Http;
@@ -21,6 +22,15 @@ internal static class AuthProblemWriter
 
     public static Task WriteForbiddenAsync(HttpContext context, string code = AuthErrorCodes.Forbidden) =>
         WriteAsync(context, StatusCodes.Status403Forbidden, code, DetailFor(code));
+
+    /// <summary>
+    /// Writes the outcome of the tenant resolution seam: 503 when the registry is unavailable (fail closed), else 403
+    /// <c>auth.tenant_inactive</c>. The body never carries the tenant id.
+    /// </summary>
+    public static Task WriteTenantResolutionFailureAsync(HttpContext context, Error error) =>
+        error.Kind == ErrorKind.Unavailable
+            ? WriteAsync(context, StatusCodes.Status503ServiceUnavailable, AuthErrorCodes.TenantRegistryUnavailable, "The tenant could not be verified. Try again shortly.")
+            : WriteForbiddenAsync(context, AuthErrorCodes.TenantInactive);
 
     private static string DetailFor(string code) => code switch
     {
