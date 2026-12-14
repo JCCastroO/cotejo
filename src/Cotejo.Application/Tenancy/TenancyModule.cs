@@ -1,4 +1,6 @@
+using Cotejo.Application.Abstractions.Messaging;
 using Cotejo.Application.Modules;
+using Cotejo.Application.Tenancy.IntegrationEvents;
 using Cotejo.Application.Tenancy.ApiCredentials;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -25,6 +27,11 @@ public static class TenancyModule
         // The Api replaces this default with ApiCredentials:MaxPerTenant (ADR-0013 section 5).
         services.TryAddSingleton(ApiCredentialLimit.Default);
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<ApiCredentialAudit>();
+
+        // ADR-0013 section 7: intent and outcome of every credential operation, through the outbox.
+        services.AddIntegrationEvent<ApiCredentialOperationRequested>("tenancy.api-credential-operation-requested.v1");
+        services.AddIntegrationEvent<ApiCredentialOperationCompleted>("tenancy.api-credential-operation-completed.v1");
 
         return services;
     }

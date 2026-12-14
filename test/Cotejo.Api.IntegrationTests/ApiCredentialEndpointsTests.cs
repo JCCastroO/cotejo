@@ -180,6 +180,33 @@ public sealed class ApiCredentialEndpointsTests(ApiFixture api)
 
         rows.Should().OnlyContain(r => !r.Payload.Contains(FakeIdentity.Secret) && !r.Payload.Contains(PlantedLabel));
     }
+
+    [Fact]
+    public async Task Create_writes_the_requested_and_completed_events_to_the_outbox_with_the_tenant_and_a_traceparent()
+    {
+        await using var host = CreateHost(new FakeIdentity());
+        using var client = ClientFor(host, roles: ["tenant-admin"]);
+        using var response = await client.PostAsJsonAsync(Path, new { label = PlantedLabel });
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var clientId = body.RootElement.GetProperty("clientId").GetString()!;
+
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CotejoDbContext>();
+        var rows = (await db.Set<OutboxMessage>().AsNoTracking().ToListAsync())
+            .Where(r => r.Payload.Contains(clientId)).OrderBy(r => r.CreatedAt).ToList();
+
+        rows.Select(r => r.Type).Should().BeEquivalentTo(
+            "tenancy.api-credential-operation-requested.v1",
+            "tenancy.api-credential-operation-completed.v1");
+        rows.Should().OnlyContain(r => r.TenantId == Guid.Parse(TenantA) && r.TraceParent != null);
+        var completed = JsonDocument.Parse(rows.Single(r => r.Type.EndsWith("completed.v1", StringComparison.Ordinal)).Payload).RootElement;
+        completed.GetProperty("outcome").GetString().Should().Be("succeeded");
+        completed.GetProperty("action").GetString().Should().Be("create");
+        completed.GetProperty("actorPrincipalType").GetString().Should().Be("user");
+        rows.Should().OnlyContain(r => !r.Payload.Contains(FakeIdentity.Secret) && !r.Payload.Contains(PlantedLabel));
+    }
+
     // ---- AC 4: label
 
     [Theory]

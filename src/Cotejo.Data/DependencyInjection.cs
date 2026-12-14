@@ -1,4 +1,5 @@
 using Cotejo.Application.Abstractions.Messaging;
+using Cotejo.Application.Abstractions.Persistence;
 using Cotejo.Data.Audit;
 using Cotejo.Data.Closing;
 using Cotejo.Data.Contracts;
@@ -66,6 +67,7 @@ public static class DependencyInjection
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IOutbox, OutboxWriter>();
         builder.Services.AddScoped<IConsumerExecution, EfCoreConsumerExecution>();
+        builder.Services.AddScoped<IUnitOfWork, EfCoreUnitOfWork>();
 
         builder.Services.AddOptions<OutboxRelayOptions>()
             .Bind(builder.Configuration.GetSection(OutboxRelayOptions.SectionName))
