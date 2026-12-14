@@ -1,5 +1,6 @@
 using Cotejo.Application.Abstractions.Messaging;
 using Cotejo.Application.Abstractions.Persistence;
+using Cotejo.Application.Audit;
 using Cotejo.Application.Tenancy;
 using Cotejo.Application.Tenancy.Onboarding;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ public static class TestInfrastructurePortsExtensions
             .AddScoped(_ => Substitute.For<ITenantClientManager>())
             .AddScoped(_ => Substitute.For<ITenantRepository>())
             .AddScoped(_ => Substitute.For<IOnboardingRequestRepository>())
+            .AddScoped(_ => Substitute.For<IAuditEntryRepository>())
             .AddScoped(_ => Substitute.For<ITenantAdminProvisioner>())
             .AddScoped(_ => Substitute.For<IOutbox>())
             .AddScoped(_ => Substitute.For<IUnitOfWork>());
