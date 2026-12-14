@@ -113,6 +113,79 @@ namespace Cotejo.Data.Migrations
                     b.ToTable("processed_integration_events", "messaging");
                 });
 
+            modelBuilder.Entity("Cotejo.Domain.Tenancy.OnboardingRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CallerClientId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("caller_client_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTimeOffset?>("InviteSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invite_sent_at");
+
+                    b.Property<string>("KeycloakUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("keycloak_user_id");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("last_error_code");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_onboarding_requests");
+
+                    b.HasIndex("CallerClientId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_onboarding_requests_caller_key");
+
+                    b.ToTable("onboarding_requests", "tenancy", t =>
+                        {
+                            t.HasComment("Idempotency records of tenant onboarding (ADR-0014 section 5). Holds only the SHA-256 request hash, no personal data. Retention: keep rows at least 1 year, as long as the audit; purging is a follow-up.");
+                        });
+                });
+
             modelBuilder.Entity("Cotejo.Domain.Tenancy.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
