@@ -64,7 +64,7 @@ public sealed class ModuleCatalogueTests
         var registration = services.Should().ContainSingle(d => d.ServiceType == typeof(ModuleDescriptor)).Subject;
         // Tenancy also registers its repository and its Development seeder (task #139); no other module registers more yet.
         services.Where(d => d.ServiceType != typeof(ModuleDescriptor)).Select(d => d.ServiceType.Name)
-            .Should().BeEquivalentTo(module == "Tenancy" ? ["ITenantRepository", "IDevelopmentSeeder"] : Array.Empty<string>());
+            .Should().BeEquivalentTo(module == "Tenancy" ? ["ITenantRepository", "IOnboardingRequestRepository", "IDevelopmentSeeder"] : Array.Empty<string>());
         registration.Lifetime.Should().Be(ServiceLifetime.Singleton);
         registration.ImplementationInstance.Should().Be(new ModuleDescriptor(module, ModuleLayer.Data));
     }
