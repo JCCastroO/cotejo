@@ -32,7 +32,7 @@ public sealed class CreateApiCredentialHandlerTests
         var parameters = typeof(CreateApiCredentialHandler).GetConstructors().Single().GetParameters()
             .Select(p => p.ParameterType).ToList();
 
-        parameters.Should().BeEquivalentTo([typeof(ITenantContext), typeof(ITenantClientManager), typeof(ApiCredentialLimit)]);
+        parameters.Should().BeEquivalentTo([typeof(ITenantContext), typeof(ITenantClientManager), typeof(ApiCredentialLimit), typeof(ApiCredentialAudit)]);
         await Task.CompletedTask;
     }
 
@@ -100,7 +100,7 @@ public sealed class CreateApiCredentialHandlerTests
     }
 
     private CreateApiCredentialHandler Handler(int maxPerTenant = 10) =>
-        new(new FixedTenant(), _clients, new ApiCredentialLimit(maxPerTenant));
+        new(new FixedTenant(), _clients, new ApiCredentialLimit(maxPerTenant), new AuditHarness().Audit());
 
     private sealed class FixedTenant : ITenantContext
     {

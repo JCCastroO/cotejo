@@ -25,7 +25,7 @@ public sealed class ApiCredentialLifecycleKeycloakTests(KeycloakFixture keycloak
         var created = await _keycloak.Manager.CreateAsync(tenant.TenantId, clientId, "ERP", CancellationToken.None);
         var oldSecret = created.Value.Secret.Reveal();
 
-        var rotated = await new RotateApiCredentialHandler(tenant, _keycloak.Manager)
+        var rotated = await new RotateApiCredentialHandler(tenant, _keycloak.Manager, NoopAudit.For(tenant))
             .Handle(new RotateApiCredentialCommand(clientId), CancellationToken.None);
 
         rotated.IsSuccess.Should().BeTrue(rotated.IsFailure ? rotated.Error.Message : string.Empty);
@@ -47,7 +47,7 @@ public sealed class ApiCredentialLifecycleKeycloakTests(KeycloakFixture keycloak
         var secret = created.Value.Secret.Reveal();
         var token = await _keycloak.TokenAsync(clientId, secret);
 
-        var revoked = await new RevokeApiCredentialHandler(tenant, _keycloak.Manager)
+        var revoked = await new RevokeApiCredentialHandler(tenant, _keycloak.Manager, NoopAudit.For(tenant))
             .Handle(new RevokeApiCredentialCommand(clientId), CancellationToken.None);
 
         revoked.IsSuccess.Should().BeTrue(revoked.IsFailure ? revoked.Error.Message : string.Empty);
@@ -58,7 +58,7 @@ public sealed class ApiCredentialLifecycleKeycloakTests(KeycloakFixture keycloak
         var exp = DateTimeOffset.FromUnixTimeSeconds(claims["exp"]!.GetValue<long>());
         exp.Should().BeAfter(DateTimeOffset.UtcNow, "the token was issued moments ago and has not expired");
         (claims["exp"]!.GetValue<long>() - claims["iat"]!.GetValue<long>()).Should().Be(300);
-        (await new RevokeApiCredentialHandler(tenant, _keycloak.Manager)
+        (await new RevokeApiCredentialHandler(tenant, _keycloak.Manager, NoopAudit.For(tenant))
             .Handle(new RevokeApiCredentialCommand(clientId), CancellationToken.None)).Error.Kind.Should().Be(ErrorKind.NotFound);
     }
 

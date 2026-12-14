@@ -16,7 +16,7 @@ public sealed class RotateRevokeApiCredentialHandlerTests
     {
         var clientId = CredentialClientId.Generate();
 
-        var result = await new RotateApiCredentialHandler(new FixedTenant(), _clients)
+        var result = await new RotateApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit())
             .Handle(new RotateApiCredentialCommand(clientId), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
@@ -29,7 +29,7 @@ public sealed class RotateRevokeApiCredentialHandlerTests
     {
         var clientId = CredentialClientId.Generate();
 
-        var result = await new RevokeApiCredentialHandler(new FixedTenant(), _clients)
+        var result = await new RevokeApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit())
             .Handle(new RevokeApiCredentialCommand(clientId), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
@@ -42,8 +42,8 @@ public sealed class RotateRevokeApiCredentialHandlerTests
     [InlineData("not-a-credential")]
     public async Task A_malformed_id_is_NotFound_without_a_provider_call(string id)
     {
-        var rotate = await new RotateApiCredentialHandler(new FixedTenant(), _clients).Handle(new RotateApiCredentialCommand(id), CancellationToken.None);
-        var revoke = await new RevokeApiCredentialHandler(new FixedTenant(), _clients).Handle(new RevokeApiCredentialCommand(id), CancellationToken.None);
+        var rotate = await new RotateApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit()).Handle(new RotateApiCredentialCommand(id), CancellationToken.None);
+        var revoke = await new RevokeApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit()).Handle(new RevokeApiCredentialCommand(id), CancellationToken.None);
 
         rotate.Error.Kind.Should().Be(ErrorKind.NotFound);
         revoke.Error.Kind.Should().Be(ErrorKind.NotFound);
@@ -56,8 +56,8 @@ public sealed class RotateRevokeApiCredentialHandlerTests
         _clients.Failure = Error.Unavailable("identity.unavailable", "down");
         var clientId = CredentialClientId.Generate();
 
-        var rotate = await new RotateApiCredentialHandler(new FixedTenant(), _clients).Handle(new RotateApiCredentialCommand(clientId), CancellationToken.None);
-        var revoke = await new RevokeApiCredentialHandler(new FixedTenant(), _clients).Handle(new RevokeApiCredentialCommand(clientId), CancellationToken.None);
+        var rotate = await new RotateApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit()).Handle(new RotateApiCredentialCommand(clientId), CancellationToken.None);
+        var revoke = await new RevokeApiCredentialHandler(new FixedTenant(), _clients, new AuditHarness().Audit()).Handle(new RevokeApiCredentialCommand(clientId), CancellationToken.None);
 
         rotate.Error.Code.Should().Be("identity.unavailable");
         revoke.Error.Code.Should().Be("identity.unavailable");
@@ -69,7 +69,7 @@ public sealed class RotateRevokeApiCredentialHandlerTests
         foreach (var type in new[] { typeof(RotateApiCredentialHandler), typeof(RevokeApiCredentialHandler) })
         {
             type.GetConstructors().Single().GetParameters().Select(p => p.ParameterType)
-                .Should().BeEquivalentTo([typeof(ITenantContext), typeof(ITenantClientManager)]);
+                .Should().BeEquivalentTo([typeof(ITenantContext), typeof(ITenantClientManager), typeof(ApiCredentialAudit)]);
         }
     }
 

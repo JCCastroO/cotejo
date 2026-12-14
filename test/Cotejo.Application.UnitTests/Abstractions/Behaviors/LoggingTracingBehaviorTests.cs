@@ -316,6 +316,7 @@ public sealed class LoggingTracingBehaviorTests : IDisposable
         // with the mediator: give them their dependencies.
         services.AddTenancy().AddTestInfrastructurePorts();
         services.AddScoped(_ => Substitute.For<ITenantContext>());
+        services.AddScoped(_ => Substitute.For<ICurrentActor>());
         // Mediator resolves IPipelineBehavior<,> from DI and wraps the handler from the last entry to the first,
         // so the first registered behaviour is outermost. Static call: the Application assembly has an identically
         // named generated extension, so the extension-method form is ambiguous; the type declared here wins (CS0436).

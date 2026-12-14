@@ -20,4 +20,10 @@ public static class ApplicationLogEvents
 
     /// <summary>A mediator request was cancelled by its caller (cancelled token, <c>OperationCanceledException</c>).</summary>
     public const int RequestCancelled = 2004;
+
+    /// <summary>The requested audit event of a credential operation could not be written; the operation was not attempted (Tenancy, 2100-2199).</summary>
+    public const int ApiCredentialRequestedEventFailed = 2100;
+
+    /// <summary>The completed audit event of a credential operation could not be written after the identity provider was called.</summary>
+    public const int ApiCredentialCompletedEventFailed = 2101;
 }
