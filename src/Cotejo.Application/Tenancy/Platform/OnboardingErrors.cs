@@ -18,6 +18,9 @@ public static class OnboardingErrors
     /// <summary>The admin first or last name is not valid.</summary>
     public const string AdminNameInvalidCode = "onboarding.admin_name_invalid";
 
+    /// <summary>The onboarding was abandoned by the platform (ADR-0014 section 5); stored on the Rejected request.</summary>
+    public const string AbandonedCode = "onboarding.abandoned";
+
     /// <summary>A step failed in a way the caller cannot fix; the request stays Pending.</summary>
     public const string IdentityFailedCode = "onboarding.identity_failed";
 
@@ -38,6 +41,7 @@ public static class OnboardingErrors
     {
         CnpjTakenCode => CnpjTaken,
         AdminEmailTakenCode => AdminEmailTaken,
+        AbandonedCode => Error.Conflict(AbandonedCode, "The onboarding was abandoned."),
         _ => Error.Conflict(code ?? "onboarding.rejected", "The onboarding request was rejected."),
     };
 }

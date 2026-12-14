@@ -26,6 +26,12 @@ internal sealed class OnboardingRequestRepository(CotejoDbContext context) : IOn
             cancellationToken);
     }
 
+    public Task<OnboardingRequest?> FindByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        context.Set<OnboardingRequest>()
+            .Where(request => request.TenantId == tenantId)
+            .OrderByDescending(request => request.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<bool> TryTakeLeaseAsync(Guid id, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(leaseDuration, TimeSpan.Zero);

@@ -32,4 +32,13 @@ public static class ApplicationLogEvents
 
     /// <summary>The tenant registry could not be read while checking that a token's tenant is active; the request fails closed (503).</summary>
     public const int TenantLookupFailed = 2103;
+
+    /// <summary>The requested audit event of a tenant lifecycle action could not be written; the action was not attempted.</summary>
+    public const int TenantOperationRequestedEventFailed = 2104;
+
+    /// <summary>The completed audit event of a tenant lifecycle action could not be written after the action happened.</summary>
+    public const int TenantOperationCompletedEventFailed = 2105;
+
+    /// <summary>A platform tenant lifecycle step failed to persist or call the identity provider.</summary>
+    public const int TenantOperationFailed = 2106;
 }

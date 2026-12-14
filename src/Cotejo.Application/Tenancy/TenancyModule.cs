@@ -4,6 +4,7 @@ using Cotejo.Application.Tenancy.Resolution;
 using Cotejo.Application.Modules;
 using Cotejo.Application.Tenancy.IntegrationEvents;
 using Cotejo.Application.Tenancy.ApiCredentials;
+using Cotejo.Application.Tenancy.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -43,6 +44,11 @@ public static class TenancyModule
         services.AddIntegrationEvent<TenantOnboardingRequested>("tenancy.tenant-onboarding-requested.v1");
         services.AddIntegrationEvent<TenantOnboardingCompleted>("tenancy.tenant-onboarding-completed.v1");
         services.AddIntegrationEvent<TenantOnboarded>("tenancy.tenant-onboarded.v1");
+
+        // ADR-0014 section 8: intent and outcome of every platform lifecycle action (suspend, reactivate, abandon, resend invite).
+        services.TryAddScoped<TenantOperationAudit>();
+        services.AddIntegrationEvent<TenantOperationRequested>("tenancy.tenant-operation-requested.v1");
+        services.AddIntegrationEvent<TenantOperationCompleted>("tenancy.tenant-operation-completed.v1");
 
         return services;
     }

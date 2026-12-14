@@ -39,5 +39,14 @@ internal sealed class TenantRepository(CotejoDbContext context) : ITenantReposit
             .ConfigureAwait(false);
     }
 
+    public Task<int> CountAsync(CancellationToken cancellationToken) =>
+        context.Set<Tenant>().CountAsync(cancellationToken);
+
+    public void Remove(Tenant tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        context.Set<Tenant>().Remove(tenant);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }

@@ -92,6 +92,22 @@ public sealed class Tenant : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// Suspended to Active, the platform's reactivation (ADR-0014 section 4). Unlike <see cref="Activate"/> it never
+    /// activates a <see cref="TenantStatus.Pending"/> tenant: only onboarding does that. Anything else is a
+    /// <see cref="ErrorKind.Conflict"/>.
+    /// </summary>
+    public Result Reactivate()
+    {
+        if (Status != TenantStatus.Suspended)
+        {
+            return InvalidTransition(TenantStatus.Active);
+        }
+
+        Status = TenantStatus.Active;
+        return Result.Success();
+    }
+
     private Result InvalidTransition(TenantStatus target) =>
         Error.Conflict(InvalidTransitionCode, $"A {Status} tenant cannot become {target}.");
 }

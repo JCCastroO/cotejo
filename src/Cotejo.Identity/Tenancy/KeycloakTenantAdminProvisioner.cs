@@ -223,7 +223,7 @@ internal sealed partial class KeycloakTenantAdminProvisioner(
     }
 
     private static TenantAdminUser ToUser(KeycloakUserRepresentation user) =>
-        new(user.Id!, GuidAttribute(user, TenantIdAttribute), GuidAttribute(user, OnboardingIdAttribute));
+        new(user.Id!, GuidAttribute(user, TenantIdAttribute), GuidAttribute(user, OnboardingIdAttribute), user.EmailVerified == true);
 
     private static Guid? GuidAttribute(KeycloakUserRepresentation user, string name) =>
         user.Attributes is not null
