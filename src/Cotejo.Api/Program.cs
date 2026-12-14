@@ -1,6 +1,7 @@
 using Cotejo.Api.Authentication;
 using Cotejo.Api.Http;
 using Cotejo.Api.OpenApi;
+using Cotejo.Api.Platform;
 using Cotejo.Api.Tenancy;
 using Cotejo.Application;
 using Cotejo.Application.Abstractions.Telemetry;
@@ -88,8 +89,8 @@ app.MapDefaultEndpoints();
 
 app.MapApiCredentialEndpoints();
 
-// ADR-0014 section 1: the one route group of platform endpoints (PlatformAdmin policy); onboarding adds to it.
-app.MapPlatformGroup();
+// ADR-0014 section 1: the one route group of platform endpoints (PlatformAdmin policy); onboarding and the platform tenant endpoints are mapped on it.
+app.MapPlatformGroup().MapOnboardTenant();
 
 if (app.Environment.IsDevelopment())
 {
