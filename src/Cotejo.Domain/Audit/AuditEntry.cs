@@ -124,7 +124,10 @@ public sealed class AuditEntry : AggregateRoot
     /// <summary>When the event occurred, UTC.</summary>
     public DateTimeOffset OccurredAt { get; private set; }
 
-    /// <summary>The W3C trace id of the outbox row's <c>traceparent</c>; <see langword="null"/> when the row had none.</summary>
+    /// <summary>
+    /// The W3C trace id of the relay dispatch, which continues the outbox row's <c>traceparent</c> (ADR-0008 section 3);
+    /// <see langword="null"/> when no activity was current.
+    /// </summary>
     public string? TraceId { get; private set; }
 
     /// <summary>When Audit recorded the entry, UTC. The retention clock of the one-year minimum.</summary>
