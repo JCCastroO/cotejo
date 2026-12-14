@@ -17,12 +17,14 @@ public class TenantRegistryRulesTests
 
     private const string FixtureNamespace = "Cotejo.ArchitectureTests.Fixtures.ForbiddenTenantListing";
 
-    private static readonly string[] CrossTenantMethods = [nameof(ITenantRepository.ListAsync), nameof(ITenantRepository.FindByCnpjAsync)];
+    private static readonly string[] CrossTenantMethods =
+    [nameof(ITenantRepository.ListAsync), nameof(ITenantRepository.CountAsync), nameof(ITenantRepository.FindByCnpjAsync)];
 
     private static readonly string[] TenantSafeMethods =
     [
         nameof(ITenantRepository.Add),
         nameof(ITenantRepository.GetByIdAsync),
+        nameof(ITenantRepository.Remove),
         nameof(ITenantRepository.SaveChangesAsync),
     ];
 

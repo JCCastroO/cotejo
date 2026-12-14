@@ -120,6 +120,33 @@ public class TenantTests
     }
 
     [Fact]
+    public void Reactivate_takes_a_Suspended_tenant_back_to_Active_and_keeps_the_first_activation_time()
+    {
+        var tenant = InStatus(TenantStatus.Suspended);
+
+        var result = tenant.Reactivate();
+
+        result.IsSuccess.Should().BeTrue();
+        tenant.Status.Should().Be(TenantStatus.Active);
+        tenant.ActivatedAt.Should().Be(Now);
+    }
+
+    [Theory]
+    [InlineData(TenantStatus.Pending)]
+    [InlineData(TenantStatus.Active)]
+    public void Reactivate_never_activates_a_Pending_tenant_and_refuses_an_Active_one(TenantStatus from)
+    {
+        var tenant = InStatus(from);
+
+        var result = tenant.Reactivate();
+
+        result.Error.Kind.Should().Be(ErrorKind.Conflict);
+        result.Error.Code.Should().Be(Tenant.InvalidTransitionCode);
+        tenant.Status.Should().Be(from);
+        tenant.ActivatedAt.Should().Be(from == TenantStatus.Pending ? null : Now);
+    }
+
+    [Fact]
     public void Errors_and_ToString_never_carry_the_cnpj_or_the_legal_name()
     {
         var tenant = Tenant.Create(EntityId.New(), "Secret Name Ltda", ValidCnpj, Now).Value;

@@ -13,6 +13,7 @@ public sealed class FakeTenantAdminProvisioner : ITenantAdminProvisioner
     private int _creates;
     private int _assigns;
     private int _invites;
+    private int _deletes;
 
     /// <summary>When set, <c>CreateOrAdoptAsync</c> returns this failure.</summary>
     public Error? CreateFailure { get; set; }
@@ -25,6 +26,14 @@ public sealed class FakeTenantAdminProvisioner : ITenantAdminProvisioner
     public int Assigns => Volatile.Read(ref _assigns);
 
     public int Invites => Volatile.Read(ref _invites);
+
+    public int Deletes => Volatile.Read(ref _deletes);
+
+    /// <summary>What <c>GetAsync</c> reports: whether the admin used the invite link.</summary>
+    public bool EmailVerified { get; set; }
+
+    /// <summary>When set, <c>DeleteAsync</c> returns this failure.</summary>
+    public Error? DeleteFailure { get; set; }
 
     public int Calls => Creates + Assigns + Invites;
 
@@ -52,8 +61,12 @@ public sealed class FakeTenantAdminProvisioner : ITenantAdminProvisioner
     }
 
     public Task<Result<TenantAdminUser>> GetAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(Result<TenantAdminUser>.Failure(Error.NotFound("test.not_supported", "Not used.")));
+        Task.FromResult(Result<TenantAdminUser>.Success(
+            new TenantAdminUser(userId, null, Guid.TryParse(userId, out var onboarding) ? onboarding : null, EmailVerified)));
 
-    public Task<Result> DeleteAsync(string userId, Guid onboardingId, CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success());
+    public Task<Result> DeleteAsync(string userId, Guid onboardingId, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _deletes);
+        return Task.FromResult(DeleteFailure is { } failure ? Result.Failure(failure) : Result.Success());
+    }
 }

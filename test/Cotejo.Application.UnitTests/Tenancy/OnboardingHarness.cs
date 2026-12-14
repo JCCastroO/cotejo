@@ -35,6 +35,8 @@ internal sealed class OnboardingHarness
         Registry.Register<TenantOnboardingRequested>("tenancy.tenant-onboarding-requested.v1");
         Registry.Register<TenantOnboardingCompleted>("tenancy.tenant-onboarding-completed.v1");
         Registry.Register<TenantOnboarded>("tenancy.tenant-onboarded.v1");
+        Registry.Register<TenantOperationRequested>("tenancy.tenant-operation-requested.v1");
+        Registry.Register<TenantOperationCompleted>("tenancy.tenant-operation-completed.v1");
         Provisioner = new FakeProvisioner(Journal);
     }
 
@@ -73,6 +75,33 @@ internal sealed class OnboardingHarness
             Logger);
     }
 
+    /// <summary>The platform lifecycle handlers over the same world; one set shares one staged transaction, like one request scope.</summary>
+    public Lifecycle LifecycleHandlers()
+    {
+        var staged = new Staged();
+        var tenants = new FakeTenants(this, staged);
+        var requests = new FakeRequests(this, staged);
+        var unitOfWork = new FakeUnitOfWork(this, staged);
+        var audit = new TenantOperationAudit(new FakeOutbox(staged), unitOfWork, new FakeActor(), Clock, new FakeLogger<TenantOperationAudit>());
+        return new Lifecycle(
+            new ListTenantsHandler(tenants),
+            new SuspendTenantHandler(tenants, audit, unitOfWork, new FakeLogger<SuspendTenantHandler>()),
+            new ReactivateTenantHandler(tenants, audit, unitOfWork, new FakeLogger<ReactivateTenantHandler>()),
+            new AbandonOnboardingHandler(tenants, requests, Provisioner, audit, unitOfWork, Clock, LifecycleLogger),
+            new ResendAdminInviteHandler(tenants, requests, Provisioner, audit, Clock, LifecycleLogger2));
+    }
+
+    public FakeLogger<AbandonOnboardingHandler> LifecycleLogger { get; } = new();
+
+    public FakeLogger<ResendAdminInviteHandler> LifecycleLogger2 { get; } = new();
+
+    internal sealed record Lifecycle(
+        ListTenantsHandler List,
+        SuspendTenantHandler Suspend,
+        ReactivateTenantHandler Reactivate,
+        AbandonOnboardingHandler Abandon,
+        ResendAdminInviteHandler Resend);
+
     public static OnboardTenantCommand Command(
         string? key = Key,
         string? legalName = LegalName,
@@ -95,6 +124,8 @@ internal sealed class OnboardingHarness
 
         public List<OnboardingRequest> Requests { get; } = [];
 
+        public List<Tenant> RemovedTenants { get; } = [];
+
         public List<IIntegrationEvent> Events { get; } = [];
     }
 
@@ -112,7 +143,11 @@ internal sealed class OnboardingHarness
         }
 
         public Task<IReadOnlyList<Tenant>> ListAsync(int skip, int take, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+            Task.FromResult<IReadOnlyList<Tenant>>([.. world.Tenants.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).Skip(skip).Take(take)]);
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(world.Tenants.Count);
+
+        public void Remove(Tenant tenant) => staged.RemovedTenants.Add(tenant);
 
         public Task SaveChangesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
@@ -122,6 +157,9 @@ internal sealed class OnboardingHarness
         private static readonly PropertyInfo LeaseUntil = typeof(OnboardingRequest).GetProperty(nameof(OnboardingRequest.LeaseUntil))!;
 
         public void Add(OnboardingRequest request) => staged.Requests.Add(request);
+
+        public Task<OnboardingRequest?> FindByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken) =>
+            Task.FromResult(world.Requests.LastOrDefault(r => r.TenantId == tenantId));
 
         public Task<OnboardingRequest?> FindAsync(string callerClientId, string idempotencyKey, CancellationToken cancellationToken)
         {
@@ -160,6 +198,7 @@ internal sealed class OnboardingHarness
                 world.NextCommitFailure = null;
                 world.Journal.Add("commit:failed");
                 staged.Tenants.Clear();
+                staged.RemovedTenants.Clear();
                 staged.Requests.Clear();
                 staged.Events.Clear(); // the rolled-back rows are discarded, like the tracker of the real unit of work
                 throw failure;
@@ -167,6 +206,8 @@ internal sealed class OnboardingHarness
 
             world.Journal.Add("commit");
             world.Tenants.AddRange(staged.Tenants);
+            world.Tenants.RemoveAll(staged.RemovedTenants.Contains);
+            staged.RemovedTenants.Clear();
             world.Requests.AddRange(staged.Requests);
             world.Committed.AddRange(staged.Events);
             staged.Tenants.Clear();
@@ -264,10 +305,22 @@ internal sealed class FakeProvisioner(List<string> journal) : ITenantAdminProvis
         return Task.FromResult(Result.Success());
     }
 
+    /// <summary>User ids whose e-mail is verified, that is, whose invite link was used.</summary>
+    public HashSet<string> Verified { get; } = [];
+
     public Task<Result<TenantAdminUser>> GetAsync(string userId, CancellationToken cancellationToken)
     {
         Calls++;
-        throw new NotSupportedException();
+        journal.Add("kc:get");
+        if (Take("get") is { } failure)
+        {
+            return Task.FromResult<Result<TenantAdminUser>>(failure);
+        }
+
+        var user = _users.Values.Where(u => u.Id == userId).Select(u => ((string, Guid)?)(u.Id, u.OnboardingId)).FirstOrDefault();
+        return Task.FromResult<Result<TenantAdminUser>>(user is { } found
+            ? new TenantAdminUser(found.Item1, null, found.Item2, Verified.Contains(userId))
+            : Error.NotFound("onboarding.admin_not_found", "absent"));
     }
 
     public Task<Result> DeleteAsync(string userId, Guid onboardingId, CancellationToken cancellationToken)
@@ -275,6 +328,18 @@ internal sealed class FakeProvisioner(List<string> journal) : ITenantAdminProvis
         Calls++;
         Deletes++;
         journal.Add("kc:delete");
+        if (Take("delete") is { } failure)
+        {
+            return Task.FromResult(Result.Failure(failure));
+        }
+
+        var email = _users.FirstOrDefault(u => u.Value.Id == userId && u.Value.OnboardingId == onboardingId).Key;
+        if (email is null)
+        {
+            return Task.FromResult(Result.Failure(Error.NotFound("onboarding.admin_not_found", "absent")));
+        }
+
+        _users.Remove(email);
         return Task.FromResult(Result.Success());
     }
 

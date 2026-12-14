@@ -219,6 +219,10 @@ public sealed class ActiveTenantCheckTests : IDisposable
 
         public Task<IReadOnlyList<Tenant>> ListAsync(int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<int> CountAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public void Remove(Tenant tenant) => throw new NotSupportedException();
+
         public Task SaveChangesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
