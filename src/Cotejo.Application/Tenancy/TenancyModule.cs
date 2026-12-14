@@ -33,6 +33,11 @@ public static class TenancyModule
         services.AddIntegrationEvent<ApiCredentialOperationRequested>("tenancy.api-credential-operation-requested.v1");
         services.AddIntegrationEvent<ApiCredentialOperationCompleted>("tenancy.api-credential-operation-completed.v1");
 
+        // ADR-0014 section 8: intent and outcome of every onboarding, and the business event of an active tenant.
+        services.AddIntegrationEvent<TenantOnboardingRequested>("tenancy.tenant-onboarding-requested.v1");
+        services.AddIntegrationEvent<TenantOnboardingCompleted>("tenancy.tenant-onboarding-completed.v1");
+        services.AddIntegrationEvent<TenantOnboarded>("tenancy.tenant-onboarded.v1");
+
         return services;
     }
 }
