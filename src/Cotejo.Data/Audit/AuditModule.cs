@@ -1,5 +1,7 @@
+using Cotejo.Application.Audit;
 using Cotejo.Application.Modules;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cotejo.Data.Audit;
 
@@ -9,12 +11,13 @@ namespace Cotejo.Data.Audit;
 /// </summary>
 public static class AuditModule
 {
-    /// <summary>Registers the Audit module's Data services: today only its catalogue entry.</summary>
+    /// <summary>Registers the Audit module's Data services: its catalogue entry and the append-only audit entry repository.</summary>
     public static IServiceCollection AddAuditData(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton(new ModuleDescriptor("Audit", ModuleLayer.Data));
+        services.TryAddScoped<IAuditEntryRepository, AuditEntryRepository>();
 
         return services;
     }
