@@ -152,17 +152,107 @@ public sealed class DevelopmentSeedingTests(PostgreSqlFixture postgres) : IAsync
     }
 
     [Fact]
-    public async Task The_seeder_logs_its_name_and_the_rows_it_inserted()
+    public async Task Each_seeder_logs_its_name_and_the_rows_it_inserted()
     {
         var logs = new ListLoggerProvider();
         using var host = BuildHost(Environments.Development, "true", "true", logs);
 
         await host.ApplyCotejoMigrationsAsync();
 
-        var entry = logs.Entries.Should().ContainSingle(e => e.Properties.ContainsKey("Seeder")).Subject;
-        entry.Level.Should().Be(LogLevel.Information);
-        entry.Properties["Seeder"].Should().Be("messaging");
-        entry.Properties["RowsInserted"].Should().Be(5);
+        var entries = logs.Entries.Where(e => e.Properties.ContainsKey("Seeder")).ToList();
+        entries.Should().OnlyContain(e => e.Level == LogLevel.Information);
+        entries.ToDictionary(e => (string)e.Properties["Seeder"]!, e => (int)e.Properties["RowsInserted"]!)
+            .Should().BeEquivalentTo(new Dictionary<string, int> { ["messaging"] = 5, ["tenancy"] = 2 });
+    }
+
+    [Fact]
+    public async Task Seeds_tenants_A_and_B_as_Active_with_valid_fake_cnpjs()
+    {
+        using var host = BuildHost(Environments.Development, "true", "true");
+
+        await host.ApplyCotejoMigrationsAsync();
+
+        var tenants = await QueryAsync(
+            "SELECT id, legal_name, cnpj, status, created_at, activated_at FROM tenancy.tenants ORDER BY id",
+            r => (Id: r.GetGuid(0), Name: r.GetString(1), Cnpj: r.GetString(2), Status: r.GetString(3),
+                Created: r.GetFieldValue<DateTimeOffset>(4), Activated: r.GetFieldValue<DateTimeOffset?>(5)));
+
+        tenants.Select(t => t.Id).Should().Equal(
+            new Guid("00000000-5eed-0000-0000-000000000001"),
+            new Guid("00000000-5eed-0000-0000-000000000002"));
+        tenants.Should().OnlyContain(t => t.Status == "Active" && t.Activated == t.Created && t.Name.Length > 0);
+        tenants.Select(t => t.Cnpj).Should().Equal("11222333000181", "11444777000161");
+        tenants.Select(t => Cotejo.Domain.Tenancy.Cnpj.Create(t.Cnpj).IsSuccess).Should().OnlyContain(valid => valid);
+    }
+
+    [Fact]
+    public async Task The_tenant_seed_keeps_a_row_that_already_exists_and_changes_nothing_on_a_second_run()
+    {
+        using (var first = BuildHost(Environments.Development, "true", "true"))
+        {
+            await first.ApplyCotejoMigrationsAsync();
+        }
+
+        await using (var connection = new NpgsqlConnection(_connectionString))
+        {
+            await connection.OpenAsync();
+            await using var edit = new NpgsqlCommand(
+                "UPDATE tenancy.tenants SET status = 'Suspended' WHERE id = '00000000-5eed-0000-0000-000000000001'", connection);
+            await edit.ExecuteNonQueryAsync();
+        }
+
+        using var second = BuildHost(Environments.Development, "true", "true");
+        await second.ApplyCotejoMigrationsAsync();
+
+        (await CountAsync("tenancy.tenants")).Should().Be(2);
+        (await QueryAsync("SELECT status FROM tenancy.tenants WHERE id = '00000000-5eed-0000-0000-000000000001'", r => r.GetString(0)))
+            .Should().Equal("Suspended");
+    }
+
+    [Fact]
+    public async Task Two_concurrent_hosts_leave_two_tenants_without_an_exception()
+    {
+        using var first = BuildHost(Environments.Development, "true", "true");
+        using var second = BuildHost(Environments.Development, "true", "true");
+
+        var act = () => Task.WhenAll(first.ApplyCotejoMigrationsAsync(), second.ApplyCotejoMigrationsAsync());
+
+        await act.Should().NotThrowAsync();
+        (await CountAsync("tenancy.tenants")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Production_with_both_flags_on_seeds_no_tenants()
+    {
+        using var host = BuildHost(Environments.Production, "true", "true");
+
+        await host.ApplyCotejoMigrationsAsync();
+
+        (await CountAsync("information_schema.schemata WHERE schema_name = 'tenancy'")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task With_the_seed_flag_off_the_tenants_table_is_empty()
+    {
+        using var host = BuildHost(Environments.Development, "true", "false");
+
+        await host.ApplyCotejoMigrationsAsync();
+
+        (await CountAsync("tenancy.tenants")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_tenant_seed_logs_neither_cnpj_nor_legal_name()
+    {
+        var logs = new ListLoggerProvider();
+        using var host = BuildHost(Environments.Development, "true", "true", logs);
+
+        await host.ApplyCotejoMigrationsAsync();
+
+        var names = await QueryAsync("SELECT legal_name FROM tenancy.tenants", r => r.GetString(0));
+        var text = string.Join('\n', logs.Entries.Select(e => e.Message + string.Join(',', e.Properties.Values)));
+        text.Should().NotContain("11222333000181").And.NotContain("11444777000161");
+        names.Should().OnlyContain(name => !text.Contains(name, StringComparison.Ordinal));
     }
 
     [Fact]

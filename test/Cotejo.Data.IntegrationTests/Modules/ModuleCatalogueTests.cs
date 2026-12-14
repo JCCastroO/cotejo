@@ -52,7 +52,7 @@ public sealed class ModuleCatalogueTests
 
     [Theory]
     [MemberData(nameof(ModuleRegistrations))]
-    public void Module_data_registration_adds_only_its_descriptor(
+    public void Module_data_registration_adds_its_descriptor_and_only_its_own_services(
         string module,
         Func<IServiceCollection, IServiceCollection> register)
     {
@@ -61,8 +61,10 @@ public sealed class ModuleCatalogueTests
         var returned = register(services);
 
         returned.Should().BeSameAs(services);
-        var registration = services.Should().ContainSingle().Subject;
-        registration.ServiceType.Should().Be<ModuleDescriptor>();
+        var registration = services.Should().ContainSingle(d => d.ServiceType == typeof(ModuleDescriptor)).Subject;
+        // Tenancy also registers its repository and its Development seeder (task #139); no other module registers more yet.
+        services.Where(d => d.ServiceType != typeof(ModuleDescriptor)).Select(d => d.ServiceType.Name)
+            .Should().BeEquivalentTo(module == "Tenancy" ? ["ITenantRepository", "IDevelopmentSeeder"] : Array.Empty<string>());
         registration.Lifetime.Should().Be(ServiceLifetime.Singleton);
         registration.ImplementationInstance.Should().Be(new ModuleDescriptor(module, ModuleLayer.Data));
     }

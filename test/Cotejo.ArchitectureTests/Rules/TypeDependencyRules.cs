@@ -112,6 +112,38 @@ public static class TypeDependencyRules
     }
 
     /// <summary>
+    /// Fails when a type of <paramref name="subject"/> (optionally only the types in <paramref name="inNamespace"/> or
+    /// below it) that does not live in <paramref name="allowedNamespace"/> (or below it) calls any overload of one of
+    /// <paramref name="declaringType"/>'s <paramref name="methodNames"/>.
+    /// </summary>
+    public static void ShouldCallOnlyFromNamespace(
+        System.Reflection.Assembly subject,
+        System.Type declaringType,
+        IReadOnlyCollection<string> methodNames,
+        string allowedNamespace,
+        string? inNamespace = null)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(declaringType);
+        ArgumentNullException.ThrowIfNull(methodNames);
+        ArgumentException.ThrowIfNullOrWhiteSpace(allowedNamespace);
+
+        var methods = string.Join(", ", methodNames);
+
+        SubjectTypes(subject, inNamespace)
+            .And().FollowCustomPredicate(
+                type => !InNamespace(type, allowedNamespace),
+                $"do not reside in namespace {allowedNamespace}")
+            .Should()
+            .FollowCustomCondition(
+                type => CheckCalls(type, declaringType.FullName!, methodNames),
+                $"not call {declaringType.FullName}.[{methods}] (only {allowedNamespace} may, assembly {subject.GetName().Name})")
+            // No other type left to check is a pass; the violation-proof tests show the rule sees the calls.
+            .WithoutRequiringPositiveResults()
+            .Check(ArchitectureOf(subject));
+    }
+
+    /// <summary>
     /// Fails when a type of <paramref name="subject"/> (optionally only the types in
     /// <paramref name="inNamespace"/> or below it) depends on a type for which
     /// <paramref name="violation"/> returns a description. <paramref name="violation"/> receives the
@@ -147,6 +179,21 @@ public static class TypeDependencyRules
             .ToList();
 
         return new ConditionResult(type, offending.Count == 0, $"depends on {string.Join(", ", offending)}");
+    }
+
+    private static ConditionResult CheckCalls(IType type, string declaringType, IReadOnlyCollection<string> methodNames)
+    {
+        var offending = type.Dependencies
+            .OfType<MethodCallDependency>()
+            .Select(dependency => dependency.TargetMember)
+            .Where(member => member.DeclaringType.FullName == declaringType
+                && methodNames.Any(name => member.Name.StartsWith(name + "(", StringComparison.Ordinal)))
+            .Select(member => member.FullName)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return new ConditionResult(type, offending.Count == 0, $"calls {string.Join(", ", offending)}");
     }
 
     private static ConditionResult CheckCalls(IType type, string declaringType, string methodName)
