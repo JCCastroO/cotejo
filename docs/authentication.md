@@ -25,6 +25,7 @@ Everything here is Development only: the realm file holds public, fixed password
 - The token contract is `tenant_id` + `principal_type` + `roles` + audience `cotejo-api`. The tenant always comes
   from the token and must belong to an active `Tenant` row.
 - A token cannot be revoked: it lives until `exp` (about 330 s with clock skew).
+- Self-service machine credentials (create, rotate, revoke) have their own guide: [API credentials](api-credentials.md).
 
 ## 1. Start Keycloak and find the admin credentials
 
@@ -135,6 +136,9 @@ curl -sk -H "Authorization: Bearer $PLATFORM" "$API/api/v1/platform/tenants"   #
 A platform token on a tenant endpoint, or a tenant token on `/api/v1/platform/*`, is `403 auth.forbidden`.
 
 ### Machine token of a tenant
+
+The full lifecycle (create, use, rotate, revoke), the secret rules, `cotejo-provisioner` and the limits are in
+[API credentials](api-credentials.md), with a runnable script (`docs/examples/api-credentials.sh`). The short form:
 
 ```bash
 # 1. As tenant-admin of the tenant, create a credential. The secret is returned once.
