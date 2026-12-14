@@ -1,3 +1,4 @@
+using Cotejo.Application.Tenancy;
 using Cotejo.Application.Abstractions.Telemetry;
 using System.Diagnostics;
 using System.Net;
@@ -294,6 +295,50 @@ public sealed class SensitiveDataTests(ApiFixture api)
         if (providerFails)
         {
             (await created.Content.ReadAsStringAsync()).Should().NotContain(FakeIdentity.Secret).And.NotContain(PlantedLabel);
+        }
+    }
+
+    // ---- Issue #132: the rotated secret
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Planted_rotated_secret_never_reaches_logs_scopes_spans_or_the_failure_response(bool providerFails)
+    {
+        var logs = new List<LogRecord>();
+        var spans = new List<Activity>();
+        var identity = new FakeIdentity
+        {
+            RotateFailure = providerFails ? Error.Unexpected("identity.unexpected_response", "failed") : null,
+        };
+        var clientId = CredentialClientId.Generate();
+        identity.Add(Guid.Parse(TestTokens.DefaultTenantId), new CredentialSummary(clientId, "ERP", DateTimeOffset.UtcNow));
+        await using var host = CreateHost(logs: logs, spans: spans, identity: identity);
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestTokens.Create(roles: ["tenant-admin"]));
+
+        using var rotated = await client.PostAsync($"/api/v1/api-credentials/{clientId}/rotate", content: null);
+
+        rotated.StatusCode.Should().Be(providerFails ? HttpStatusCode.InternalServerError : HttpStatusCode.OK);
+        if (!providerFails)
+        {
+            (await rotated.Content.ReadAsStringAsync()).Should().Contain(FakeIdentity.Secret, "the secret is returned once, by the response");
+        }
+
+        Flush(host);
+        var spanText = Describe(spans);
+        spanText.Should().Contain("RotateApiCredentialCommand", "the mediator span of the request was captured");
+        var capturedLogs = Describe(logs);
+        capturedLogs.Should().Contain("RotateApiCredentialCommand");
+        foreach (var (where, text) in new[] { ("log records and scopes", capturedLogs), ("span tags", spanText) })
+        {
+            text.Should().NotContain(FakeIdentity.Secret, $"the rotated secret must not appear in {where}");
+        }
+
+        if (providerFails)
+        {
+            (await rotated.Content.ReadAsStringAsync()).Should().NotContain(FakeIdentity.Secret);
         }
     }
 
